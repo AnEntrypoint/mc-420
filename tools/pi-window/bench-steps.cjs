@@ -879,6 +879,7 @@ async function smkLink(step) {
   const wrong = lines.filter((l) => l.startsWith('FAIL ')).map((l) => l.slice(5));
   const right = lines.filter((l) => l.startsWith('ok ')).length;
   for (const what of wrong) step.expect(what.slice(0, 160), 'wrong', false, 'both sides agree');
+  if (!right && !wrong.length) step.note('emulated keyboard ended without a check, its last line', lines.map((l) => l.trim()).filter(Boolean).pop() || 'no output');
   for (const line of lines.filter((l) => /press to light|a loop's place/.test(l))) step.note('emulated keyboard', line.trim());
   step.expect('what the keyboard shows and the MC-420 does agree, checks', right + ' right, ' + wrong.length + ' wrong', played.code === 0 && right > 0 && !wrong.length, 'all of them');
   await step.ask('base_again', []);
