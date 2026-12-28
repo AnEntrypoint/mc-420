@@ -79,7 +79,7 @@ void theOldDialsAreTheSameDials() {
 }
 
 void banksFollowTheSoundAndCatalogFits() {
-    expect(SurgeSynth::soundCount() == dial::kCanonicalSoundCount + dial::kCatalogSoundCount, "canonical and catalog sounds are all present");
+    expect(SurgeSynth::soundCount() == dial::kCanonicalSoundCount + dial::kCatalogSoundCount + dial::kLessonSoundCount, "canonical, catalog and lesson sounds are all present");
     expect(dial::kCanonicalSoundCount == 64 && dial::kCatalogSoundCount > 0, "the canonical shelf stays whole and catalog sounds are appended");
     int count = 0;
     const dial::Sound* const all = dial::sounds(count);
@@ -104,7 +104,9 @@ void banksFollowTheSoundAndCatalogFits() {
         }
         expect(s.knobDial(1, 0) == dial::kDialOfLayer[1][0] && s.knobDial(1, 7) == dial::kDialOfLayer[1][7], std::string(sound.name) + " keeps the second layer as ordinary dials");
     }
-    expect(catalog == 27, "all catalog patches are here");
+    expect(catalog == dial::kCatalogSoundCount + dial::kLessonSoundCount && dial::kCatalogSoundCount == 27, "all catalog and lesson patches are here");
+    expect(std::string(all[91].name) == dial::kLessonSounds[0].name && std::string(all[90].name) == "SH101 BASS", "the lesson sounds start at 91 and move nothing before them");
+    expect((int)(sizeof dial::kLessonPlayed / sizeof *dial::kLessonPlayed) == dial::kLessonSoundCount, "every lesson sound has its keys");
     const int modal = [] { for (int k = 0; k < dial::kCanonicalSoundCount; k++) { int count = 0; const dial::Sound* all = dial::sounds(count); if (std::string(all[k].name) == "OFF BEAT") return k; } return -1; }();
     s.recallSound(modal);
     const float engine = s.patchDial(dial::Engine);

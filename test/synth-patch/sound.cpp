@@ -117,6 +117,8 @@ struct Loudness {
 
 bool playsOneNote(int k) {
     if (k < dial::kCanonicalSoundCount) return k % aloop::kSoundsInAFamily < aloop::kShelfPlacesInAKind;
+    const int lesson = k - dial::kCanonicalSoundCount - dial::kCatalogSoundCount;
+    if (lesson >= 0) return dial::kLessonPlayed[lesson].together == 1;
     int count = 0;
     const std::string family = dial::sounds(count)[k].family;
     return family == "MODAL" || family == "SQUELCH" || family == "PERC" || family == "BASS";
