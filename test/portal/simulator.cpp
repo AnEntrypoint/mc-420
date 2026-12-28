@@ -212,7 +212,20 @@ void surfaceThread() {
         s.drain([&](const PortalControl& c) {
             g_messages++;
             if (c.kind == PortalControl::Kind::Dial) { s.handTurned(c.bytes[0]); (g_held < 0 ? g_dial : g_heldDial)[c.bytes[0]] = (float)c.dial / 65535.0f; return; }
-            if (c.kind == PortalControl::Kind::ReleaseAll) { g_shift = false; g_held = -1; for (int n = 0; n < 256; n++) s.notePressed((uint8_t)(n >> 7), (uint8_t)(n & 127), false); return; }
+            if (c.kind == PortalControl::Kind::ReleaseAll) {
+                g_shift = false;
+                g_held = -1;
+                for (int channel = 0; channel < 2; channel++) {
+                    uint8_t down[16];
+                    s.copyPressed(channel, down);
+                    for (int note = 0; note < 128; note++) {
+                        if (!(down[note >> 3] & 1 << (note & 7))) continue;
+                        s.notePressed((uint8_t)channel, (uint8_t)note, false);
+                        s.approvalSees(0x80, (uint8_t)channel, (uint8_t)note, 0, kApprovePad, PortalApprover::Hand);
+                    }
+                }
+                return;
+            }
             const uint8_t type = c.bytes[0] & 0xF0, channel = c.bytes[0] & 15;
             if (selfTest().takes(MidiMsg{ type, channel, c.bytes[1], c.bytes[2] })) return;
             MidiMsg mapped[2];

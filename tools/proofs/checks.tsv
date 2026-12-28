@@ -13,6 +13,7 @@ loop/sound	C++ loop engine on the shared pool matches dsp/loop.dsp (ADR-111 tole
 tempo/owner	First take owns the session tempo	First take peer-gate control must fail the tempo owner check
 tempo/speed	Varispeed release under Link snaps the read head back to the grid	Varispeed release legacy effSpeed rule must fail under Link
 tempo/link	Two-device Link sync	-
+tempo/link	An empty slave takes the grid its peer announces and keeps it through its own take	A peer that does not announce its grid must not be adopted
 tempo/dropout	Link dropout and reconnect	-
 tempo/metronome	Visual beat cue software send stays on the Link beat grid	Visual beat cue +20 ms negative control must fail
 tempo/metronome	First-take metronome beat index locks to the take grid	First-take metronome shared-grid control must fail
