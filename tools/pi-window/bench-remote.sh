@@ -23,7 +23,7 @@ identity() {
 devices() {
   echo "usbCards=$(cat /proc/asound/card*/usbid | wc -l)"
   echo "midiPorts=$(ls /dev/snd | grep -c '^midi')"
-  echo "wifiDriver=$(find /lib/modules -name 'brcmfmac.ko*' | wc -l)"
+  echo "wifiDriver=$(find -L /lib/modules -name 'brcmfmac.ko*' | wc -l)"
   echo "bluetooth=$(ls /sys/class/bluetooth | wc -l)"
   echo "dri=$(ls /dev/dri | grep -c '^card')"
   echo "screens=$(cat /sys/class/drm/card*/status | grep -c '^connected')"

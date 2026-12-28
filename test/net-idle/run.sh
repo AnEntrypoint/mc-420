@@ -10,7 +10,7 @@ WATCHER=""
 cleanup() { [ -z "$WATCHER" ] || kill "$WATCHER" 2>/dev/null; rm -rf "$T"; }
 trap cleanup EXIT
 
-mkdir -p "$T/bin" "$T/net/wlan0/device/driver" "$T/net/eth0" "$T/rfkill/rfkill0" "$T/rfkill/rfkill1" "$T/run" "$T/modules/brcmfmac"
+mkdir -p "$T/bin" "$T/net/wlan0/device/driver" "$T/net/eth0" "$T/rfkill/rfkill0" "$T/rfkill/rfkill1" "$T/run" "$T/modules/brcmfmac/holders/brcmfmac_wcc"
 ln -s "$T/modules/brcmfmac" "$T/net/wlan0/device/driver/module"
 echo wlan > "$T/rfkill/rfkill0/type"
 echo 0 > "$T/rfkill/rfkill0/soft"
@@ -55,6 +55,7 @@ grep -q "modprobe -r" "$T/calls" && fail "the radio went off with two Link peers
 
 printf '{"link":{"peers":0}}' > "$T/run/status.json"
 wait_for 'grep -q "modprobe -r brcmfmac" "$T/calls"' 40 && pass "no peer and no station for the idle time: the driver is unloaded" || fail "the radio stayed on with nothing using it"
+[ "$(grep '^modprobe -r' "$T/calls" | head -n 1)" = "modprobe -r brcmfmac_wcc" ] && pass "what holds the driver is unloaded before it" || fail "the driver's holder stayed, so the driver cannot be unloaded"
 grep -q "rc-service autoap stop" "$T/calls" && pass "autoap is stopped before the radio goes off" || fail "autoap was not stopped"
 [ "$(cat "$T/rfkill/rfkill0/soft")" = 1 ] && pass "rfkill blocks the radio" || fail "rfkill left the radio unblocked"
 [ "$(cat "$T/rfkill/rfkill1/soft")" = 0 ] && pass "Bluetooth stays unblocked with Wi-Fi off, so Bluetooth MIDI keeps playing" || fail "Wi-Fi off blocked Bluetooth too"

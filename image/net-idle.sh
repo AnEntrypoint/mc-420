@@ -82,6 +82,7 @@ write_role() {
 
 radio_off() {
     module=$(radio_module)
+    holders=$(ls "$SYS_NET/$WIFI/device/driver/module/holders" 2>/dev/null)
     rc-service autoap stop >/dev/null 2>&1
     pkill hostapd 2>/dev/null
     pkill dnsmasq 2>/dev/null
@@ -91,7 +92,15 @@ radio_off() {
     rfkill_wlan 1
     if [ "$RADIO_UNLOAD" = 1 ] && [ -n "$module" ]; then
         printf '%s' "$module" > "$RUN_DIR/radio-module" 2>/dev/null
-        modprobe -r "$module" 2>/dev/null && log "radio driver $module unloaded"
+        for _holder in $holders; do
+            modprobe -r "$_holder" 2>/dev/null
+        done
+        modprobe -r "$module" 2>/dev/null
+        if [ -e "$SYS_NET/$WIFI" ]; then
+            log "radio driver $module could not be unloaded"
+        else
+            log "radio driver $module unloaded"
+        fi
     fi
     write_role off
     rm -f "$WAKE"
