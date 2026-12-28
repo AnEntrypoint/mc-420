@@ -37,6 +37,8 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 | `pre/voices` | `PreStage`, that input and six gated voices | 210.2 k | 16 % |
 | `punch/controls` | `MixPunch`, the filter turned back, then low cut, sweep and tape stop held in turn | 4.0 k | < 1 % |
 | `punch/idle` | `MixPunch` at rest | 0.06 k | < 1 % |
+| `sampler/coded` | kit 13 HALF TIME played from its code, a 16-step pattern | 18.4 k | 1 % |
+| `sampler/coded-dearest` | kit 15 ONE DROP, the dearest of the thirteen, the same pattern | 27.0 k | 2 % |
 | `sampler/drums` | 25 drum clips, a 16-step pattern with hat choke | 1.2 k | < 1 % |
 | `sampler/grains` | the granulator on the live input, 3-note chords every 0.5 s | 59.0 k | 5 % |
 | `sampler/keys` | a chromatic clip, 8-note chords every 0.25 s | 49.0 k | 4 % |
@@ -68,7 +70,7 @@ How each row is counted:
 - Cut: the `cut` rows hold the whole post stage, because a held cut makes it shape a second signal. What the cut itself costs is the row minus the `post` row with the same workload: 0.06 k at rest, 8.1 k held.
 - Loop engine: `tools/efficiency/loops-bench.cpp` with twenty loops; the count of 3000 blocks minus the count of 1000, so start-up and the first recordings fall out. The output column is the bench's hash of every output sample, solo and meter.
 - Sampler: `tools/efficiency/sampler-bench.cpp`, 1500 blocks after 200 warm-up blocks, collected between client requests around `Sampler::renderInto`.
-- Surge: the shipped `surge_bench 4 64 48000 16 0`, split into one callgrind dump per engine at `SurgeSynth::setDial`, 1762 blocks each, without the bench's own functions; the engine switch and the note events stay in. `tools/efficiency/stepped-clock.c` is preloaded and advances the clock by 1 us per read: under valgrind every block looks 50 times too slow, and without it the synth's load governor sheds voices (the first runs counted 91 to 120 k per block where four voices cost 141 to 254 k).
+- Surge: the shipped `surge_bench 4 64 48000 16 0`, split into one callgrind dump per engine, which the bench asks for itself before each engine: `--dump-before` saw only the first call since the dial goes through the sound's bank, 1762 blocks each, without the bench's own functions; the engine switch and the note events stay in. `tools/efficiency/stepped-clock.c` is preloaded and advances the clock by 1 us per read: under valgrind every block looks 50 times too slow, and without it the synth's load governor sheds voices (the first runs counted 91 to 120 k per block where four voices cost 141 to 254 k).
 
 Run to run: three runs of the same commit and inputs on three runners (two in run 51116155328, one in run 51124137894) give the same count for every row of the stages and the sampler; the loop rows, counted as the difference of two runs, agree within 2.5 ppm, and Surge within 3.4 ppm, except three engines of one run at up to 14.2 ppm, about two instructions per block.
 
@@ -185,7 +187,7 @@ Measured on the netbooted Pi 4 with 3712b077 and b8f5c45f: a quiet minute, no lo
 
 | rank | what | costs | what can be done |
 | --- | --- | --- | --- |
-| 1 | A synth key sounds two blocks later than it would without looking ahead, three on a Pi 3 | 2.7 of the 6.5 ms from key to sound; 4.0 of 8.1 before | The press is the slow block. Three patches take the dearest eight-note chord from over 3.4 to 2.66 ms on the Pi; a note that would not fit waits one block and then sounds when it did before (archive#synth-two-blocks-2026-12-24). A sound that keeps under 0.4 ms to spare takes three (archive#pi4-c614657c-2026-12-24). One block ahead crackles, so this is as far as it goes until a press costs under 1.3 ms |
+| 1 | A synth key sounds two blocks later than it would without looking ahead, three on a Pi 3 | 2.7 of the 6.5 ms from key to sound; 4.0 of 8.1 before | The press is the slow block. Four patches take the dearest eight-note chord from over 3.4 to 2.4 ms on the Pi (archive#synth-two-blocks-2026-12-24, archive#surge-voice-start-2026-12-24); a note that would not fit waits one block and then sounds when it did before. A sound that keeps under 0.4 ms to spare takes three; the dearest patch keeps 0.42. One block ahead is 0.08 ms short for eight notes on plain engines, so it needs a press about 0.5 ms cheaper |
 | 2 | The USB interrupt thread | 91.7 ms a second, 3286 wakes, 9 % of core 2: more than all of aloop | The AIR 192 sends its sound in 125 us packets; four to a transfer in, six out, one for the pace. Longer transfers cost latency, so this stays unless the pace transfer can ride with the others |
 | 3 | The audio thread with nothing playing | 39.4 ms a second, 4 % of core 1 | 750 blocks a second: 31 us each in our own code, 22 us in the kernel for two waits and two copies (archive#pi4-clock-heat-2026-12-24) |
 | 4 | The clock pinned at 1500 MHz | 2.4 C at rest: 50.6 against 48.2 at 600 MHz (archive#pi4-clock-heat-2026-12-24) | About a tenth of the warmth above the room. A jump to full clock on the first sound could cost a late block, so it is not worth it while the ones above are open |

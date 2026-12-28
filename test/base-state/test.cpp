@@ -330,6 +330,12 @@ void gridStartsAtBase(const Machine& m) {
     check(grid->activeBank() == FxBank::Dub, "power-on: the bank is Dub");
     check(!grid->synthEngaged() && !grid->synthKnobs(), "power-on: the synth is off");
     check(!grid->liveEngaged() && !grid->shiftHeld() && !grid->drumRecordMode(), "power-on: no key mode is held over");
+    check(grid->play().mode() == PlayMode::Free, "power-on: the keys are in free play, not repeat or sequence");
+    check(!grid->play().hasPattern() && !grid->play().patternRuns(), "power-on: no pattern is held or playing");
+    check(!grid->chosenKit().there(), "power-on: no kit is playing");
+    bool noButtons = true;
+    for (int p = 0; p < kPresetCount; p++) noButtons = noButtons && grid->presetLight(p) == PresetLight::Off;
+    check(noButtons, "power-on: every arrangement button is dark, nothing is preloaded");
 
     const struct { const char* name; float value; } base[] = {
         { "cmd/sustain_latch", 1.0f }, { "cmd/input1_recordable", 1.0f }, { "cmd/input2_recordable", 1.0f }, { "cmd/quant_all_beats", 0.0f },
@@ -352,6 +358,26 @@ struct Zones {
     void addHorizontalSlider(const char* label, float* zone, float, float, float, float) { add(label, zone); }
     void addHorizontalBargraph(const char* label, float* zone, float, float) { add(label, zone); }
 };
+
+void theKeyboardsKitStepReachesAFactoryKit(const Machine& m) {
+    constexpr unsigned kEveryKit = (1u << kFactoryKits) - 1u;
+    PerformanceStore store(m.drive.string(), kRate, { "assets/factory-kits" });
+    g_store = &store;
+    auto grid = std::make_unique<ApcGrid>();
+    auto sampler = std::make_unique<Sampler>();
+    LoopEngine loops(&samplePool());
+    for (int waited = 0; waited < 60000 && store.kitsReady() != kEveryKit; waited++) {
+        store.captureBlock(loops, sampler.get(), 0.0, kFrames);
+        if (waited * kFrames > kRate) usleep(1000);
+    }
+    check(store.kitsReady() == kEveryKit, "every factory kit is read");
+    check(!sampler->drumLoaded(0), "before the step the sampler has no kit");
+    grid->stepKit(1, sampler.get());
+    std::vector<float> out(kFrames);
+    for (int b = 0; b < 100 && !sampler->drumLoaded(0); b++) sampler->renderInto(out.data(), kFrames);
+    check(sampler->drumLoaded(0), "the keyboard's kit step loads a factory kit");
+    g_store = nullptr;
+}
 
 template <class Body> int inChild(Body body) {
     std::fflush(stdout);
@@ -449,6 +475,7 @@ int main(int argc, char** argv) {
     onlyACrashBringsLoopsBack(machine);
     settingsKeepOnlyDeviceSetup(machine);
     gridStartsAtBase(machine);
+    check(inChild([&] { theKeyboardsKitStepReachesAFactoryKit(machine); }) == 0, "the keyboard's kit step as expected");
     std::printf("%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);
     return failures ? 1 : 0;
 }

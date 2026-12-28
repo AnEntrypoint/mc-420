@@ -35,6 +35,7 @@ const PROVES = {
   'keep/base': ['power-cut'],
   'plug/replug': ['replug'],
   'plug/smk': ['smk-link'],
+  'sound/volume-effects': ['full-load', 'smk-link'],
   'net/portal': ['page'],
   'net/lost': ['sender-lost'],
   'net/wifi': ['wifi'],

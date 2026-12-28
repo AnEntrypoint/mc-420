@@ -121,7 +121,7 @@ try {
   await one.call('view', { visible: true, monitor: false });
   await pause(400);
   const full = one.binary.find((m) => m[0] === 0);
-  check('the first frame is whole', full && full.length === 801 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
+  check('the first frame is whole', full && full.length === 911 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
   check('the frame tells which dials have a caught move running', full && full[1 + 101] === 1 << 5, String(full && full[1 + 101]));
   check('later frames are deltas', one.binary.some((m) => m[0] === 1) && one.binary.filter((m) => m[0] === 0).length === 1);
   one.socket.send(new Uint8Array([3, 0x90, 2, 100]));
@@ -248,10 +248,12 @@ try {
     await three.call('view', { visible: true, monitor: false });
     const reset = three.call('password.reset'), state = Promise.race([reset.then(() => 'reset', (e) => e.message), pause(700).then(() => 'waiting')]);
     await three.event('approve');
-    three.socket.send(new Uint8Array([3, 0x90, 7, 127, 0x80, 7, 0]));
+    three.socket.send(new Uint8Array([3, 0x90, 7, 127]));
+    await pause(3300);
+    three.socket.send(new Uint8Array([3, 0x80, 7, 0]));
     check('a page cannot approve a reset, not even with the blinking pad', await state === 'waiting' && rootHash() === secondHash, await state);
     sim.kill('SIGUSR1');
-    await Promise.race([reset, pause(3000)]);
+    await Promise.race([reset, pause(6000)]);
     await three.call('view', { visible: false });
     check('a hand on the device sets the default again', rootHash() === shippedHash && !existsSync(passwordFile) && !existsSync(passwordFile + '.new') && (await passwordNow()).isDefault === true);
     check('and touches neither settings nor saved sets', readFileSync(join(media, 'aloop-portal/settings.conf'), 'utf8') === settingsBefore && everyFile(drive).join() === driveBefore);
@@ -331,6 +333,20 @@ try {
   await three.call('undo');
   await pause(200);
   check('undo brings the changed kit back', (await three.call('kits.list'))[0].slots[3].name === 'My snare');
+  const psyDir = join(media, 'factory-kits/psytrance');
+  mkdirSync(psyDir, { recursive: true });
+  const legacyKit = (title, changed) => JSON.stringify({ kit: 'psytrance', title, ...(changed ? { portal_changed: true } : {}), slots: { 0: { file: 'kick.wav', gain: 1 }, 3: { file: '03-clap.wav', gain: 1, sound: 'legacy clap', sources: ['made'] } } });
+  writeFileSync(join(psyDir, 'kick.wav'), wav(10));
+  writeFileSync(join(psyDir, '03-clap.wav'), wav(10));
+  writeFileSync(join(psyDir, 'kit.json.factory'), legacyKit('Psytrance', false));
+  writeFileSync(join(psyDir, 'kit.json'), legacyKit('Changed', true));
+  const sanitized = (await three.call('kits.list')).find((k) => k.kit === 'psytrance');
+  check('a legacy clap slot is hidden and removed from the kit and its factory copy', sanitized && sanitized.slots[3].file === '' && !readFileSync(join(psyDir, 'kit.json'), 'utf8').includes('clap') && !readFileSync(join(psyDir, 'kit.json.factory'), 'utf8').includes('clap') && !existsSync(join(psyDir, '03-clap.wav')), sanitized ? JSON.stringify(sanitized.slots[3]) : 'no kit');
+  await three.call('kits.reset', { kit: 'psytrance' });
+  const restored = (await three.call('kits.list')).find((k) => k.kit === 'psytrance');
+  check('factory reset does not bring a legacy clap back', restored && restored.slots[3].file === '' && restored.changed === false && !existsSync(join(psyDir, '03-clap.wav')), JSON.stringify(restored));
+  const namedClap = await three.call('ticket', { kind: 'sample', kit: 'edm', slot: 4, name: 'clap' });
+  check('a sample named clap is refused', (await get(namedClap, { method: 'POST', body: wav(10), headers: { 'content-length': 64 } })).status === 400);
   const junk = await three.call('ticket', { kind: 'sample', kit: 'edm', slot: 4, name: 'junk' });
   check('a file that is not sound is refused', (await get(junk, { method: 'POST', body: 'not a wave file', headers: { 'content-length': 15 } })).status === 400);
   check('no upload is left behind', !readdirSync(run).some((n) => n.startsWith('portal-upload')));
@@ -353,7 +369,7 @@ try {
   check('a backup restores the map', (await three.call('map.get')).startsWith('controller Test'));
 
   const frameOf = (browser) => {
-    const bytes = new Uint8Array(800);
+    const bytes = new Uint8Array(910);
     for (const m of browser.binary) {
       if (m[0] === 0) bytes.set(m.subarray(1));
       if (m[0] === 1) for (let at = 1; at < m.length; at += 3 + m[at + 2]) bytes.set(m.subarray(at + 3, at + 3 + m[at + 2]), m[at] | m[at + 1] << 8);

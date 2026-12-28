@@ -42,6 +42,9 @@ public:
         const VolumeEffects* effects = nullptr;
         const LoopStrip* strip = nullptr;
         LoopSends* sends = nullptr;
+        int masterLooper = -1;
+        float glide = 0.0f;
+        float brake = 0.0f;
     };
 
     struct Looper {
@@ -83,6 +86,7 @@ public:
         uint32_t takeSerial = 0;
         bool finished = false;
         int armLead = 0;
+        float armedOnGrid = 0.0f;
         double armLeadPhasePerSample = 0.0;
 
         PoolTrack track;
@@ -94,6 +98,10 @@ public:
         uint32_t firstLoop = 0;
         uint32_t tops = 0;
         int64_t turns = 0;
+        double run = 0.0;
+        double phase = 0.0;
+        double ahead = 0.0;
+        float masterLen = 0.0f;
     };
 
     struct StoredTake {
@@ -122,6 +130,7 @@ public:
     bool silent() const;
     void adoptTake(int looper, StoredTake& take);
     void catchUpWithTheGrid(int looper, double masterPhase, StoredTake& take) const;
+    bool firstLoopWasAway(const StoredTake& take) const { return take.mark.firstLoop != m_grid.firstLoop && take.mark.masterLen >= 0.5f && (m_masterLen < 0.5f || m_masterLen == take.mark.masterLen); }
     void leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample);
 
     struct Top {
@@ -192,6 +201,7 @@ private:
     static void fadeOutAt(PoolTrack& track, int last);
     bool dormant(const Looper& L) const;
     void moveOnWithoutSound(Looper& L, int n, const Inputs& in);
+    void anchorRunningTakesToTheirPresses(const Inputs& in);
     bool beginVolumeFade(Looper& L, int n, const Inputs& in);
     void finishVolumeFade(Looper& L, int n, float* solo, float* loopSum);
     struct OwnSound {
@@ -205,6 +215,37 @@ private:
         bool resting() const { return reader.resting() && filter.resting() && decay.resting() && drive.resting() && echo == 0.0f && room == 0.0f; }
     };
 
+    static constexpr float kFadesBelowHandSpeed = 6.0f;
+
+    struct Hand {
+        float glideFrom = 1.0f, glideTo = 1.0f, brakeFrom = 1.0f, brakeTo = 1.0f, loudFrom = 1.0f, loudTo = 1.0f;
+        bool active = false;
+
+        void aim(bool punched, float glide, float brake) {
+            glideFrom = punched ? glideTo : 1.0f;
+            brakeFrom = punched ? brakeTo : 1.0f;
+            glideTo = punched ? glide : 1.0f;
+            brakeTo = punched ? brake : 1.0f;
+            loudFrom = loudTo;
+            loudTo = std::min(1.0f, kFadesBelowHandSpeed * brakeTo);
+            active = glideFrom != 1.0f || glideTo != 1.0f || brakeFrom != 1.0f || brakeTo != 1.0f;
+        }
+        bool fades() const { return loudFrom != 1.0f || loudTo != 1.0f; }
+        double speedAt(int i, int n, bool baked) const {
+            const float along = (float)(i + 1) / (float)n;
+            const float glide = baked ? 1.0f : glideFrom + (glideTo - glideFrom) * along;
+            return (double)(glide * (brakeFrom + (brakeTo - brakeFrom) * along));
+        }
+        float loudAt(int i, int n) const { return loudFrom + (loudTo - loudFrom) * ((float)(i + 1) / (float)n); }
+    };
+
+    double positionsUnderTheHand(const Looper& L, double* at, int n, double step, double wrapLen) const;
+    void quietenTheBrake(float* out, int n) const;
+
+    Hand m_hand;
+    GridMark markedAt(double masterPhase) const;
+    double phasePerSample() const;
+    void runAheadOfTheGrid(double frames, const Inputs& in);
     uint32_t loopsWithEffects(const VolumeEffects& effects) const;
     uint32_t loopsWithTheirOwnSound(const LoopStrip& strip) const;
     void sleepWithItsEffects(int looper, uint32_t others);

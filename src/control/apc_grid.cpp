@@ -7,6 +7,7 @@
 #include "../dsp/audio_thread.h"
 #include "../host/lv2_host.h"
 #include "../link/link_bridge.h"
+#include "../link/peer_grid.h"
 #include "keyboard_map.h"
 #include "looper_commands.h"
 #include "../dsp/arm_lead.h"
@@ -28,8 +29,10 @@ constexpr const char* kDrumsLevel = "drums/level";
 constexpr const char* kFeedbackName = "fx/feedback";
 constexpr const char* kFromTheTop = "cmd/from_top";
 constexpr const char* kHeldNames[kEffectKeys] = { "throw/reverb", "throw/delay", "punch/freeze", "punch/lowcut", "punch/sweep", nullptr, "punch/tapestop", "punch/cut" };
+constexpr const char* kHeldDials[] = { "drums/filter", "drums/delay", "drums/reverb", "drums/pitch", "drums/decay", "drums/drive", "live/drive", "speed/glide", "speed/stop" };
 static bool isHeldControl(const char* name) {
     for (const char* held : kHeldNames) if (held && !strcmp(held, name)) return true;
+    for (const char* held : kHeldDials) if (!strcmp(held, name)) return true;
     return false;
 }
 static bool isDubDial(const char* name) { return !strcmp(name, "fx/delay") || !strcmp(name, "fx/reverb") || !strcmp(name, "fx/time"); }
@@ -341,7 +344,7 @@ long resampleLatencySamples(AudioThread* audio) {
 }
 
 int readRuntimeLatencyTrim() {
-    FILE* f = fopen("/run/aloop/latency_trim", "rb");
+    FILE* f = fopen(runStateFile("latency_trim").c_str(), "rb");
     if (!f) return 0;
     int v = 0;
     if (fscanf(f, "%d", &v) != 1) v = 0;
@@ -586,11 +589,13 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                     take.takeBeats, take.ladder.anchor, (double)std::max(1.0f, getParam(ps, GridParam::RecordedBeats)),
                     take.ladder.past, take.ladder.future, take.ladder.overshoot, kNearCutBeats,
                     take.beats, quantized);
-            pushLooperCommand(LooperCommand::Kind::Finish, looper, (float)quantized);
-            expectFinish(looper, (long)std::ceil(quantized), rawSamples, now_ms);
+            const float endsAt = (float)quantized;
+            pushLooperCommand(LooperCommand::Kind::Finish, looper, endsAt);
+            expectFinish(looper, (long)std::ceil(endsAt), rawSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = m_looperShiftHeldDuringTake[looper];
         }
     } else if (!m_looperHasContent[looper]) {
+        adoptPeerGrid(ps, link);
         expireLoopUndoOnArm(looper);
         loopStartsClean(looper, ps);
         char volume[24];
@@ -612,6 +617,30 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
         m_newestLoop = looper;
     }
     updateLocalTransport(link);
+}
+
+bool ApcGrid::anyTakeRuns() const {
+    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperRecording[lp]) return true;
+    return false;
+}
+
+void ApcGrid::adoptPeerGrid(ParamStore& ps, LinkBridge* link) {
+    if (!link || anyTakeRuns() || getParam(ps, GridParam::MasterLen) > 0.0f) return;
+    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) return;
+    PeerGrid peer;
+    if (!peerGridCell().tryRead(peer) || peer.beats < 1.0 || peer.untilMicros < peerGridNowMicros()) return;
+    const LinkSnapshot session = link->audioRead();
+    if (!session.synced || !session.phaseValid || std::fabs(session.bpm - peer.bpm) > 1.0
+        || std::fabs(session.loopQuantumBeats - peer.beats) > 1e-3) return;
+    const long samples = std::lround(peer.beats * 60.0 / session.bpm * activeSampleRate());
+    if (samples < 64 || samples > kMaxLoopSamples) return;
+    m_masterLenSamples = samples;
+    setParam(ps, GridParam::RecordedBpm, (float)session.bpm);
+    setParam(ps, GridParam::RecordedBeats, (float)peer.beats);
+    setParam(ps, GridParam::MasterLooper, -1.0f);
+    setParam(ps, GridParam::MasterLen, (float)m_masterLenSamples);
+    fprintf(stderr, "[diag-quant] empty bank takes the peer's grid: %.0f beats at %.3f bpm, masterLen=%ld\n",
+            peer.beats, session.bpm, m_masterLenSamples);
 }
 
 static void pushSamplerEvent(Sampler* sampler, Sampler::EvType type, int slot) {
@@ -930,11 +959,13 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
             }
         }
     }
-    if (!anyHasContent && m_masterLenSamples != 0) {
+    const bool waitingOnAPeerGrid = m_masterLenSamples != 0 && anyTakeRuns() && getParam(ps, GridParam::MasterLooper) < 0.0f;
+    if (!anyHasContent && m_masterLenSamples != 0 && !waitingOnAPeerGrid) {
         m_masterLenSamples = 0;
         setParam(ps, GridParam::MasterLen, 0.0f);
         setParam(ps, GridParam::RecordedBpm, 0.0f);
         setParam(ps, GridParam::RecordedBeats, 0.0f);
+        if (link) link->resetTempoAuthority();
     }
     followNextLength(now_ms, telemetry, ps, link, audio);
     for (int looper = 0; looper < kLooperCount; looper++)
@@ -1073,7 +1104,7 @@ void ApcGrid::takeSamplerState(int preset, Sampler* sampler) {
     pushSamplerEvent(sampler, Sampler::EV_STATE_APPLY, preset);
     m_play.loadState(preset);
     m_kitButton = preset;
-    m_firstDrumBringsAKit = false;
+    m_factoryKit = -1;
     soundShelf().kitPlays({});
 }
 
@@ -1148,20 +1179,6 @@ void ApcGrid::savePerformance(ParamStore& ps, AudioThread* audio, const NotePatt
     store->save(c);
 }
 
-void ApcGrid::placeFactoryKits(PerformanceStore& store, Sampler* sampler) {
-    const uint32_t fresh = store.kitsReady() & ~m_kitsPlaced;
-    if (fresh == 0 || !sampler) return;
-    for (int k = 0; k < kFactoryKits; k++) {
-        if (!(fresh >> k & 1u)) continue;
-        m_kitsPlaced |= 1u << k;
-        const int button = gridPresetIndex(kApcRows - 1 - k, kKitColumn);
-        if (m_presets.hasArrangement(button) || m_presets.hasState(button) || m_presets.drum(button) >= 0) continue;
-        m_presets.restore(button, false, 0, true, -1);
-        m_stateSound[button] = store.kit(k).sound;
-        sampler->offerState(button, store.kit(k).bank);
-    }
-}
-
 void ApcGrid::followReturnedLoops(ParamStore& ps, LinkBridge* link) {
     if (m_synth && !m_synthMovesToReturn.empty()) bringSynthMoves(std::exchange(m_synthMovesToReturn, StoredMoves{}));
     const RestoredLoops& back = restoredLoops();
@@ -1204,7 +1221,6 @@ void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* li
     const int doomed = m_performanceButtons.heldLongEnoughToRemove(now_ms);
     if (doomed >= 0 && (store->savedButtons() >> doomed & 1u) && store->remove(doomed)) noteUndoable(UndoKind::PerformanceDelete);
     m_savedPerformances = store->savedButtons();
-    placeFactoryKits(*store, audio ? audio->sampler() : nullptr);
     const PerformanceLoad load = store->loadState();
     if (load == PerformanceLoad::Failed) {
         m_failedLoads++;
@@ -1223,8 +1239,6 @@ void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* li
 void ApcGrid::startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     PerformanceStore* const store = AudioThread::performances();
     const PerformanceControls& c = store->loadedControls();
-    m_kitsPlaced = ~0u;
-    m_firstDrumBringsAKit = false;
     m_arrivingBalance = c.balance;
     for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) m_outgoingLoops |= 1u << lp;
     forgetUndoForLoad();
@@ -1276,18 +1290,29 @@ void ApcGrid::storeLoopLanes(int looper, std::vector<StoredLane>& out) const {
     store(m_loopMoves.settledHost(looper), m_loopMoves.resting(), kLoopValueNames);
 }
 
-static int synthParameterOfMove(int move) { return synthpatch::kDialOfLayer[move / synthpatch::kLayerDials][move % synthpatch::kLayerDials]; }
+static int synthMoveDial(int move, int sound) {
+    return move < kFxKnobCount ? synthpatch::bankDialAt(sound, move) : synthpatch::kDialOfLayer[1][move - kFxKnobCount];
+}
+
+static std::string synthMoveName(int move, int sound) {
+    return std::string(move < kFxKnobCount ? "SYNTH " : "SHIFT ") + synthpatch::Patch::dialName(synthMoveDial(move, sound));
+}
+
+static bool synthMoveWasNamedLegacy(const std::string& name, int move) {
+    return name == synthpatch::Patch::dialName(synthpatch::kDialOfLayer[move / synthpatch::kLayerDials][move % synthpatch::kLayerDials]);
+}
 
 StoredMoves ApcGrid::storedMoves() const {
     StoredMoves moves;
     for (int lp = 0; lp < kLooperCount; lp++) storeLoopLanes(lp, moves.lanes);
     if (!m_synth) return moves;
     const SynthMoves::HostLanes synth = m_synthMoves.settledHost(0);
+    const int sound = m_synth->sound();
     const size_t ofTheLoops = moves.lanes.size();
     for (size_t move = 0; move < synth.size(); move++) {
         const SynthMoves::Lane& lane = synth[move];
         if (lane.cells.empty() || lane.clock < 0 || !m_looperHasContent[lane.clock]) continue;
-        moves.lanes.push_back(StoredLane{ lane.clock, synthpatch::Patch::dialName(synthParameterOfMove((int)move)), lane.value, lane.under, lane.cells });
+        moves.lanes.push_back(StoredLane{ lane.clock, synthMoveName((int)move, sound), lane.value, lane.under, lane.cells });
     }
     if (moves.lanes.size() == ofTheLoops) return moves;
     const synthpatch::State patch = m_synth->patchState();
@@ -1312,7 +1337,8 @@ void ApcGrid::bringSynthMoves(const StoredMoves& moves) {
         lane.value = stored.stands;
         lane.under = stored.under;
         lane.cells = stored.cells;
-        for (int move = 0; move < 2 * kFxKnobCount; move++) if (stored.name == synthpatch::Patch::dialName(synthParameterOfMove(move))) m_synthMoves.bringLane(0, move, lane, stored.looper);
+        for (int move = 0; move < 2 * kFxKnobCount; move++)
+            if (stored.name == synthMoveName(move, sound) || synthMoveWasNamedLegacy(stored.name, move)) m_synthMoves.bringLane(0, move, lane, stored.looper);
     }
 }
 
@@ -1779,7 +1805,7 @@ void ApcGrid::keepClearedSet(ParamStore& ps) {
     set.playing = playingLooperMask();
     set.sidechain = 0;
     for (int lp = 0; lp < kLooperCount; lp++) {
-        if (m_looperHasContent[lp] && !m_looperRecording[lp]) set.content |= 1u << lp;
+        if (m_looperHasContent[lp] && (!m_looperRecording[lp] || looperFinishing(lp))) set.content |= 1u << lp;
         if (m_looperIsSidechainSource[lp]) set.sidechain |= 1u << lp;
     }
     set.masterLen = m_masterLenSamples;
@@ -1823,7 +1849,7 @@ void ApcGrid::restoreClearedSet(ParamStore& ps, LinkBridge* link) {
     if (kept) {
         m_synthMoves.giveAll(set.synthMoves);
         m_masterLenSamples = set.masterLen;
-        if (link && set.bpm > 1.0f) link->imposeTempo(set.bpm);
+        if (link && set.bpm > 1.0f && getParam(ps, GridParam::MasterLooper) >= 0.0f) link->imposeTempo(set.bpm);
     } else {
         m_masterLenSamples = 0;
         setParam(ps, GridParam::MasterLen, 0.0f);
@@ -1876,7 +1902,7 @@ void ApcGrid::restoreLoop(const ErasedLoop& e, ParamStore& ps, LinkBridge* link)
         setParam(ps, GridParam::RecordedBeats, e.beats);
         setParam(ps, GridParam::MasterLooper, e.masterLooper);
         setParam(ps, GridParam::MasterLen, e.masterLen);
-        if (link && e.bpm > 1.0f) link->imposeTempo(e.bpm);
+        if (link && e.bpm > 1.0f && e.masterLooper >= 0.0f) link->imposeTempo(e.bpm);
     }
     m_looperHasContent[lp] = true;
     m_looperWrapLenStaleAfterWipe[lp] = false;
@@ -1955,7 +1981,7 @@ void ApcGrid::restorePresetSlot(Sampler* sampler) {
 
 int ApcGrid::freeStateSlotForUndo() const {
     for (int row = kApcRows - 1; row >= 0; row--) {
-        const int p = gridPresetIndex(row, 1 - kKitColumn);
+        const int p = gridPresetIndex(row, 0);
         if (p < 0 || m_presets.hasState(p) || p == m_clearedPreset.slot) continue;
         return p;
     }
@@ -1964,7 +1990,6 @@ int ApcGrid::freeStateSlotForUndo() const {
 
 void ApcGrid::clearDrumsKeepingUndo(Sampler* sampler) {
     if (!sampler) return;
-    m_firstDrumBringsAKit = false;
     expireDrumUndo(sampler);
     const int slot = freeStateSlotForUndo();
     if (slot >= 0) {
@@ -2998,14 +3023,14 @@ bool ApcGrid::keyGoesToSynth(int note, Sampler* sampler) const {
     return synthTakesKey({ m_synthEngaged, m_keysSoundAtOnce, m_synth->ready(), m_liveEngaged || m_keysMode == KeysMode::MultiKey, sampler && sampler->playsNote(note) });
 }
 
-float ApcGrid::baseOfDial(SoundBank asked, int askedDial) {
+float ApcGrid::baseOfDial(SoundBank asked, int askedDial, const SurgeSynth* synth) {
     const auto [bank, dial] = homeOf(asked, askedDial);
     if (bank == kMixBank) return kMixTargets[dial].name ? mixBase(kMixTargets[dial].name) : -1.0f;
     switch (bank) {
         case SoundBank::Dub: return dial == 2 ? 0.5f : dial == 5 ? 1.0f : dial == kDubPitchDial ? kPitchDialCentre : dial == kFormantDial ? kFormantDialCentre : 0.0f;
         case SoundBank::DubShift: return dial == 2 ? 0.3f : 0.0f;
-        case SoundBank::Synth: return SurgeSynth::defaultDial(0, dial);
-        case SoundBank::SynthShift: return SurgeSynth::defaultDial(1, dial);
+        case SoundBank::Synth: return synth ? synth->knobBase(0, dial) : SurgeSynth::defaultDial(0, dial);
+        case SoundBank::SynthShift: return synth ? synth->knobBase(1, dial) : SurgeSynth::defaultDial(1, dial);
         case SoundBank::Build:
         case SoundBank::BuildHold:
         case SoundBank::Cloud:
@@ -3026,7 +3051,7 @@ ApcGrid::StationDials ApcGrid::restingDials() {
     StationDials dials{};
     for (int bank = 0; bank < kSoundBanks; bank++)
         for (int dial = 0; dial < kFxKnobCount; dial++)
-            if (targetsOf((SoundBank)bank)) dials[(size_t)bank][(size_t)dial] = std::max(0.0f, baseOfDial((SoundBank)bank, dial));
+            if (targetsOf((SoundBank)bank)) dials[(size_t)bank][(size_t)dial] = std::max(0.0f, baseOfDial((SoundBank)bank, dial, nullptr));
     return dials;
 }
 
@@ -3251,16 +3276,7 @@ void ApcGrid::onMapDrum(int drum, int velocity, Sampler* sampler) {
         sampler->pushEvent(Sampler::EV_REC_START, drum, 0);
         return;
     }
-    bool kitArrives = false;
-    if (m_firstDrumBringsAKit && sampler->empty()) {
-        for (int row = kApcRows - 1; row >= 0 && !kitArrives; row--) {
-            const int button = gridPresetIndex(row, kKitColumn);
-            if (!m_presets.hasState(button)) continue;
-            takeSamplerState(button, sampler);
-            kitArrives = true;
-        }
-    }
-    if (!kitArrives && !sampler->drumLoaded(drum)) return;
+    if (!sampler->drumLoaded(drum)) return;
     m_mapDrumsPlaying.set((size_t)drum);
     takesHear(kHoldsDrums);
     sampler->pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE + drum, velocity);
@@ -3284,6 +3300,18 @@ void ApcGrid::stepKit(int by, Sampler* sampler) {
         takeSamplerState(button, sampler);
         return;
     }
+    PerformanceStore* const store = AudioThread::performances();
+    if (!store) return;
+    for (int k = 1; k <= kFactoryKits; k++) {
+        const int at = ((m_factoryKit + (by > 0 ? k : -k)) % kFactoryKits + kFactoryKits) % kFactoryKits;
+        if (!(store->kitsReady() >> at & 1u)) continue;
+        m_factoryKit = at;
+        m_kitButton = -1;
+        sampler->playBank(store->kit(at).bank);
+        sampler->setEnvelopes(store->kit(at).sound.envelopes);
+        soundShelf().kitPlays({});
+        return;
+    }
 }
 
 bool ApcGrid::synthThere(int parameter) const { return m_synth && SurgeSynth::hasPatchDial(parameter); }
@@ -3305,34 +3333,48 @@ struct SynthPlace {
     int lane() const { return soundLane(layer == 1 ? SoundBank::SynthShift : SoundBank::Synth, dial); }
 };
 
-static SynthPlace synthPlaceOf(int parameter) {
-    for (int layer = 0; layer < synthpatch::kLayers; layer++)
-        for (int dial = 0; dial < synthpatch::kLayerDials; dial++)
-            if (synthpatch::kDialOfLayer[layer][dial] == parameter) return { layer, dial };
-    return {};
+static int synthPlacesOf(int parameter, int sound, SynthPlace* places) {
+    int count = 0;
+    for (int dial = 0; dial < kFxKnobCount; dial++)
+        if (synthpatch::bankDialAt(sound, dial) == parameter) places[count++] = { 0, dial };
+    for (int dial = 0; dial < kFxKnobCount; dial++)
+        if (synthpatch::kDialOfLayer[1][dial] == parameter) places[count++] = { 1, dial };
+    return count;
 }
 
 bool ApcGrid::synthParameterHasAMove(int parameter) const {
-    const SynthPlace place = synthPlaceOf(parameter);
-    return m_synth && place.there() && moveRuns(place.lane());
+    if (!m_synth) return false;
+    SynthPlace places[2 * kFxKnobCount];
+    const int count = synthPlacesOf(parameter, m_synth->sound(), places);
+    for (int i = 0; i < count; i++) if (moveRuns(places[i].lane())) return true;
+    return false;
 }
 
 void ApcGrid::takeBackSynthMove(int parameter) {
-    const SynthPlace place = synthPlaceOf(parameter);
-    if (!place.there() || !m_synthMoves.repeats(0, synthMoveOf(place.lane()))) return;
-    m_synthMoves.flat(0, synthMoveOf(place.lane()), m_synth->dial(place.layer, place.dial), currentPressMicros());
-    if (m_synthMoves.takeUndoable()) noteUndoable(UndoKind::SynthMove);
+    if (!m_synth) return;
+    SynthPlace places[2 * kFxKnobCount];
+    const int count = synthPlacesOf(parameter, m_synth->sound(), places);
+    bool changed = false;
+    for (int i = 0; i < count; i++) {
+        const SynthPlace& place = places[i];
+        if (!m_synthMoves.repeats(0, synthMoveOf(place.lane()))) continue;
+        m_synthMoves.flat(0, synthMoveOf(place.lane()), m_synth->dial(place.layer, place.dial), currentPressMicros());
+        changed = changed || m_synthMoves.takeUndoable();
+    }
+    if (changed) noteUndoable(UndoKind::SynthMove);
 }
 
 void ApcGrid::turnSynthParameter(int parameter, float by, ParamStore& ps) {
     if (!synthThere(parameter)) return;
     if (m_heldPage >= 0) m_holdWasUsed = true;
     m_synthTurnedLast = parameter;
-    const SynthPlace place = synthPlaceOf(parameter);
-    const float before = place.there() ? m_synth->dial(place.layer, place.dial) : 0.0f;
+    SynthPlace places[2 * kFxKnobCount];
+    float before[2 * kFxKnobCount];
+    const int count = synthPlacesOf(parameter, m_synth->sound(), places);
+    for (int i = 0; i < count; i++) before[i] = m_synth->dial(places[i].layer, places[i].dial);
     m_synth->setPatchDial(parameter, std::clamp(synthParameter(parameter) + by, 0.0f, 1.0f));
     m_synthSoundChanges++;
-    if (place.there()) synthDialTurned(place.lane(), before, m_synth->dial(place.layer, place.dial), ps);
+    for (int i = 0; i < count; i++) synthDialTurned(places[i].lane(), before[i], m_synth->dial(places[i].layer, places[i].dial), ps);
 }
 
 void ApcGrid::keepSynthForUndo() {
@@ -3406,6 +3448,7 @@ void ApcGrid::chooseKit(ShelfPlace p) {
     if (!soundShelf().hasKit(p)) return;
     m_shelfFamily = p.family;
     m_kitButton = -1;
+    m_factoryKit = -1;
     soundShelf().askForKit(p);
 }
 
@@ -3922,7 +3965,7 @@ void ApcGrid::followInputRoutes(ParamStore& ps) {
     if (forced == m_inputsForced) return;
     m_inputsForced = forced;
     bool modes[kApcInputRouteCount];
-    loadInputModes(modes, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), "/run/aloop/input_modes");
+    loadInputModes(modes, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), runStateFile("input_modes").c_str());
     for (int c = 0; c < kApcInputRouteCount; c++) {
         m_inputRecordable[c] = modes[c];
         setParam(ps, inputRecordableParam(c), m_inputRecordable[c] ? 1.0f : 0.0f);

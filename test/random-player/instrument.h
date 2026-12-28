@@ -11,6 +11,7 @@
 #include "../../src/dsp/audio_thread.h"
 #include "../../src/dsp/loop_journal.h"
 #include "../../src/dsp/looper_desk.h"
+#include "../../src/dsp/lost_grid.h"
 #include "../../src/dsp/sequencer_voices.h"
 #include "../../src/dsp/surge_synth.h"
 #include "../../src/host/lv2_host.h"
@@ -86,7 +87,7 @@ public:
     AudioThread audio;
     ApcLeds leds;
     InputEdges edges;
-    int source = InputEdges::kNoSource;
+    std::array<int, kHands> source{};
     std::array<int, 128> light{};
     std::array<float, kFrames> out{};
     long block = 0;
@@ -97,7 +98,7 @@ public:
 
     Instrument() {
         samplePoolConfigure(256u << 20);
-        source = edges.open();
+        for (int& hand : source) hand = edges.open();
         on_stage::sampler = sampler.get();
         on_stage::synth = synth.get();
         bindControls(*params, shippedControls(), {}, m_slotOfKey.data());
@@ -137,7 +138,18 @@ public:
 
     void touch(const MidiMsg& m) {
         currentPressMicros() = micros();
-        deliverInput(edges, *grid, source, m, InputEdges::kKeyLane, ms(), [this](const MidiMsg& meant) { dispatchGridMessage(*grid, meant, ms(), *params, link, &audio, m_slotOfKey.data()); });
+        const int hand = handOf(m);
+        const auto dispatch = [this](const MidiMsg& meant) { dispatchGridMessage(*grid, meant, ms(), *params, link, &audio, m_slotOfKey.data()); };
+        if (lettingGo(m)) {
+            if (edges.holdsAnything(source[(size_t)hand])) grid->abandonGestures(ms());
+            if (m.type == kUnplugs) {
+                edges.close(source[(size_t)hand], dispatch);
+                source[(size_t)hand] = edges.open();
+            } else edges.letGo(source[(size_t)hand], dispatch);
+            return;
+        }
+        grid->fadersAreOf(source[(size_t)hand]);
+        deliverInput(edges, *grid, source[(size_t)hand], heardAs(m), InputEdges::kKeyLane, ms(), dispatch);
     }
 
     void playBlock() {
@@ -157,8 +169,14 @@ public:
         }
         const float before = masterLength;
         masterLength = params->get("cmd/master_len");
-        if (masterLength <= 0.0f) m_phase = 0.0;
-        else if (before <= 0.0f) m_phase = std::fmod((double)(block * kFrames - m_armedAt[(size_t)std::clamp((int)params->get("cmd/master_looper"), 0, kLooperCount - 1)]), (double)masterLength);
+        if (masterLength <= 0.0f) {
+            if (before > 0.0f) m_lostGrid.keep(before, m_phase, block * kFrames);
+            m_phase = 0.0;
+        } else if (before <= 0.0f) {
+            const long pressed = m_armedAt[(size_t)std::clamp((int)params->get("cmd/master_looper"), 0, kLooperCount - 1)];
+            m_phase = std::fmod((double)(block * kFrames - pressed), (double)masterLength);
+            m_lostGrid.resume(masterLength, pressed, block * kFrames, 1.0, m_phase);
+        }
         std::array<double, kFrames> phase{};
         std::array<float, kFrames> in{};
         std::array<int, kFrames> microphone{};
@@ -180,6 +198,7 @@ public:
         desk->adoptRestores(*engine, phase[0]);
         LoopEngine::Inputs inputs{ in.data(), phase.data(), desk->clearAll(), speed, speed, masterLength, 0.0f, beats, 0.0f };
         inputs.effects = &volumeEffects();
+        inputs.masterLooper = (int)params->get("cmd/master_looper");
         out.fill(0.0f);
         engine->compute(kFrames, inputs, out.data(), nullptr);
         desk->noteMasterPhase(phase[kFrames - 1]);
@@ -227,6 +246,7 @@ private:
     std::array<long, kLooperCount> m_armedAt{};
     std::array<bool, kLooperCount> m_recorded{};
     double m_phase = 0.0;
+    LostGrid m_lostGrid;
 };
 
 #endif

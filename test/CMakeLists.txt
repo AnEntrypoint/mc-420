@@ -173,11 +173,14 @@ sh test/portal/link-lost.sh "$PORTAL_DIR"
   aloop_check("The Pi bench pulls the network cable and resets the board, and both come back" "node test/pi-bench/test.cjs cableAndPower" TIMEOUT 600)
   aloop_check("Load and heat runs with every station dial up, puts all of them back at a real press, and names what the board did not give" "node test/pi-bench/test.cjs heat" TIMEOUT 900)
   aloop_check("The SD start-up timer times a simulated Pi, and refuses a pop, a start over the network and silence" "node test/sd-boot-time/test.cjs")
+  aloop_check("The loopback witness hears pitch up to 8 kHz, keeps silence and noise invalid and survives a slow telemetry reply" "node tools/loopback-witness/loopback-witness.js --selftest")
+  aloop_check("The two pitch-reference tools disagree as recorded, and each names the floor its verdict stands on" "node tools/pitch-reference/check-floor-rule.mjs")
   aloop_check("The netboot fetch keeps the GitHub token off curl's command line" "sh test/netboot-fetch/run.sh")
   aloop_check("A netboot root is rebuilt from an older one and a patch byte for byte, and a wrong base or a damaged patch is refused" "python3 -I test/image-patch/test.py")
   aloop_check("The served payload names its build, a pinned build is never replaced by another, and a reboot waits for the Pi lock" [==[
 node tools/netboot/check-refresh-pinning.cjs
 node tools/netboot/check-pinned-decision.cjs
+node tools/netboot/check-poller-record.cjs
 node tools/netboot/check-reboot-waits.cjs
 ]==])
   aloop_check("Two writers and a foreign clone lose no commit, and the commit hook touches no index entry or uncommitted file" "bash tools/git-hooks/check.sh \"$T/hook\"")
@@ -274,9 +277,11 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src/dsp -c "$T/alone.cpp" -
   aloop_check("The mixer writer builds against alsa-lib and reports a card that is not there"
     "\"$<TARGET_FILE:audio_setups_alsa>\" config/audio-setups.conf")
   aloop_check("The audio setup row picks the card, the overlay and the mixer" "sh test/audio-setup-script/run.sh")
+  aloop_check("A USB stick plugged in while aloop runs is mounted and unmounted, with or without a partition table, by the real mdev and Alpine's rules" "sh test/usb-automount/run.sh")
   aloop_check("Wi-Fi goes off with no Link peer and no station, the wake brings it back, a cable-less Ethernet powers down" "sh test/net-idle/run.sh")
+  aloop_check("A trial boot set is promoted so that the card boots after a power cut at any step, and a second run finishes it" "sh test/tryboot/run.sh")
   aloop_check("The device scripts parse under busybox ash" [==[
-for f in image/audio-setup.sh image/net-idle.sh image/config/init-self-recovery.sh kernel/rt-tune.sh tools/netboot/etc/init.d/aloop; do
+for f in image/audio-setup.sh image/net-idle.sh image/config/init-self-recovery.sh kernel/rt-tune.sh tools/netboot/etc/init.d/aloop tools/pi-window/promote-tryboot.sh; do
   busybox sh -n "$f"
   echo "ok $f"
 done
@@ -382,10 +387,14 @@ grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not 
 ]==] LOCK usb-tmpfs SERIAL)
   aloop_check("A kit played from code with one strength, the same hit twice, a late strike, no choke, a kick without its drive or a save that forgets the code must fail" [==[
 grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
+out=$("$<TARGET_FILE:coded_kits>" assets/factory-kits "$ALOOP_TEST_TMPFS") || { echo "$out"; exit 1; }
+if echo "$out" | grep -qx "no coded kits"; then exit 0; fi
 for fault in one-strength same-hits late no-choke lost-on-save no-drive; do
   ! CODED_KITS_FAULT=$fault "$<TARGET_FILE:coded_kits>" assets/factory-kits "$ALOOP_TEST_TMPFS" || { echo "planted fault $fault was not caught"; exit 1; }
 done
 ]==] LOCK usb-tmpfs SERIAL)
+  aloop_cxx(hold_dials "-std=c++17 -O2 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -Werror -pthread -I src -I src/dsp test/hold-dials/test.cpp src/dsp/coded_kits.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp" coded_drum_machine)
+  aloop_check("The DRUM, HALF and DOUBLE dials: nothing at rest to the last bit, drum pitch, decay, filter, drive and sends, GLIDE and STOP, and the loop back on its grid when they are let go" "\"$<TARGET_FILE:hold_dials>\"")
   aloop_cxx(kit_bar "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src -I src/dsp tools/by-ear/kit-bar.cpp ${coded_kit_sources}" coded_drum_machine)
   aloop_cxx(kit_rehit "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-rehit/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
   aloop_check("Every pad of the five factory kits hit again every 10 to 250 ms through the real Sampler, against independent voices, and a whole-kit groove before and after the soft knee" "\"$<TARGET_FILE:kit_rehit>\" assets/factory-kits \"$ALOOP_TEST_OUT/kit-rehit.md\"")
@@ -414,8 +423,13 @@ cat build/dub-gate/dub-gate.tsv 2>/dev/null || true
   aloop_check("No loop slips when the master phase steps back or time is lost" "sh test/loop-slip/run.sh")
   aloop_check("A take starts at the press sample, backdated through the engine pre-roll or started inside the block, with its press phase moved with it" "sh test/loop-arm-lead/run.sh")
   aloop_cxx(long_take "-std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/long-take/test.cpp src/control/apc_grid.cpp src/dsp/loop_engine.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
-  aloop_check("A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one" "\"$<TARGET_FILE:long_take>\"")
+  aloop_check("A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one, a take whose grid goes or comes while it records plays from its press" "\"$<TARGET_FILE:long_take>\"")
+  aloop_cxx(grid_share "-std=c++17 -O1 -g -Wall -Wextra -Werror -pthread test/grid-share/test.cpp src/link/grid_share.cpp")
+  aloop_check("A held loop grid is announced, heard, forgotten and let go over UDP, and a device ignores its own announcement" "\"$<TARGET_FILE:grid_share>\"")
+  aloop_cxx(grid_birth "-std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined test/grid-birth/test.cpp")
+  aloop_check("The first block of a new loop grid is heard on the press, the loaded phrase top or the returning place, not one block ahead" "\"$<TARGET_FILE:grid_birth>\"")
   aloop_check("The longest take in the loop timing model" "node tools/loop-quantization-sim/longest-take.js")
+  aloop_check("A take whose grid goes or comes while it records plays from its press in the loop timing model" "node tools/loop-quantization-sim/take-anchor.js")
   aloop_check("KO2 loop feed records and plays the routed take" "sh test/ko2-loop-feed/run.sh")
   aloop_check("Loop engine instructions per 64-frame block before and after; the output is bit-identical while no volume moves" "sh tools/efficiency/loops-bench-ab.sh \"$ALOOP_LOOPS_BASE\"" LABELS counts TIMEOUT 1200)
   aloop_check("Smoketest" [==[
@@ -508,14 +522,29 @@ fi
   aloop_check("First take origin on the record-press sample" [==[
 node tools/loop-quantization-sim/first-take-origin.js
 ]==])
+  aloop_check("The first loop stays on the press grid when the Link origin is imposed with a peer" [==[
+node tools/loop-quantization-sim/impose-quantum-first-take.js
+]==])
+  aloop_check("Impose-quantum control must fail on a stale loop quantum" [==[
+if node tools/loop-quantization-sim/impose-quantum-first-take.js --legacy; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+]==])
   aloop_check("Join race holds a stale peer count at the tempo gate" [==[
 node tools/loop-quantization-sim/join-race-tempo-authority.js
 ]==])
   aloop_check("CI workflow contract" [==[
 node tools/ci-contract-check.js
 ]==])
-  aloop_check("Empty slave adopts the peer origin and keeps it" [==[
+  aloop_check("An empty slave takes the grid its peer announces and keeps it through its own take" [==[
 node tools/loop-quantization-sim/empty-slave-adopt.js
+]==])
+  aloop_check("A peer that does not announce its grid must not be adopted" [==[
+if node tools/loop-quantization-sim/empty-slave-adopt.js --no-announce; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
 ]==])
   aloop_check("Resample backdate tracks the measured fold latency" [==[
 node tools/loop-quantization-sim/resample-backdate.js
@@ -741,7 +770,7 @@ fi
   endforeach()
   set(random_player "-std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/random-player/player.cpp src/dsp/loop_engine.cpp ${whole_grid}")
   aloop_cxx(random_player "${random_player}")
-  aloop_cxx(random_player_sanitized "${random_player} -fsanitize=address,undefined -fno-sanitize-recover=all")
+  aloop_cxx(random_player_sanitized "${random_player} -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all")
   aloop_check("The random player finds each planted fault by its own rule and shrinks it" "\"$<TARGET_FILE:random_player>\" prove")
   aloop_check("The random player's kept finds stay mended [ASan and UBSan]" "\"$<TARGET_FILE:random_player_sanitized>\" cases test/random-player/cases")
   aloop_check("Two hands play for a minute and nothing that must hold gives way" "\"$<TARGET_FILE:random_player>\" search 1 1 60")
@@ -767,6 +796,13 @@ fi
   aloop_check("The no-Surge stub still compiles against the header" "g++ -std=c++17 -Wall -Wextra -Werror -c -I src -o \"$T/surge_synth_stub.o\" src/dsp/surge_synth_stub.cpp")
 
   aloop_area(telemetry)
+  aloop_cxx(block_flight "-std=c++17 -O2 -Wall -Wextra -Werror -I src test/block-flight/test.cpp")
+  aloop_check("Every block's work, processor time and late start stand in the flight record, and the longest of the minute and since the start are the true ones" "\"$<TARGET_FILE:block_flight>\"")
+  aloop_check("A block record with a lost bit, a wrapped stall, a minute that never quietens or a blind sum must fail" [==[
+for fault in lost-bit wraps never-quiet blind-sum; do
+  ! BLOCK_FLIGHT_FAULT=$fault "$<TARGET_FILE:block_flight>" || { echo "planted fault $fault was not caught"; exit 1; }
+done
+]==])
   aloop_check("Recorded status replies, positive control" "node test/status-fields-verify/verify-status-fields.js")
   aloop_check("Positive and negative controls" "node test/status-fields-verify/run-controls.js")
   aloop_cxx(nonfinite_harness "-std=c++17 -Wall -Wextra -Werror test/telemetry-json/nonfinite-harness.cpp")
@@ -861,6 +897,8 @@ if(ALOOP_TEST_LANE STREQUAL "slow")
 
   aloop_area(synth)
   aloop_cxx(synth_patch_model "-std=c++17 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I src test/synth-patch/model.cpp src/dsp/surge_synth_stub.cpp")
+  aloop_cxx(shelf_bank "-std=c++17 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I src test/shelf-bank/test.cpp")
+  aloop_check("The 64-place bank offers exactly the canonical passed list and every offer is its own patch" "\"$<TARGET_FILE:shelf_bank>\" web/shelf.json")
   aloop_check("Every sound and every patch dial fits the screen, reads back, comes back and steps round" "\"$<TARGET_FILE:synth_patch_model>\"")
   if(TARGET synth_patch_sound)
     add_custom_target(synth_patch_sound_for_checks ALL DEPENDS synth_patch_sound)

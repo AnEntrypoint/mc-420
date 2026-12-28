@@ -6,8 +6,10 @@
 #include <climits>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 #include "press_times.h"
@@ -74,12 +76,16 @@ constexpr int kApcBeatPadNotes[4] = { 15, 23, 31, 39 };
 constexpr int kApcInputRoutePadNotes[2] = { 14, 22 };
 constexpr int kApcInputRouteCount = 2;
 constexpr int kApcQuantModePadNote = 6;
-constexpr const char* kQuantModePath = "/run/aloop/quant_mode";
 constexpr const char* kQuantAllBeatsParam = "cmd/quant_all_beats";
 constexpr const char* kKeyHarmonyParam = "cmd/key_harmony";
 
+inline std::string runStateFile(const char* name) {
+    const char* dir = std::getenv("ALOOP_RUN_DIR");
+    return std::string(dir ? dir : "/run/aloop") + "/" + name;
+}
+
 inline bool loadQuantAllBeats() {
-    FILE* f = fopen(kQuantModePath, "r");
+    FILE* f = fopen(runStateFile("quant_mode").c_str(), "r");
     if (!f) return false;
     int c = fgetc(f);
     fclose(f);
@@ -87,9 +93,10 @@ inline bool loadQuantAllBeats() {
 }
 
 inline void storeQuantAllBeats(bool allBeats) {
-    FILE* f = fopen(kQuantModePath, "w");
+    const std::string path = runStateFile("quant_mode");
+    FILE* f = fopen(path.c_str(), "w");
     if (!f) {
-        fprintf(stderr, "[quant] could not persist the quant mode to %s\n", kQuantModePath);
+        fprintf(stderr, "[quant] could not persist the quant mode to %s\n", path.c_str());
         return;
     }
     fputs(allBeats ? "1\n" : "0\n", f);
@@ -101,7 +108,7 @@ inline const char* inputRecordableParamName(int input) {
 }
 
 inline bool loadSustainLatch() {
-    FILE* f = fopen("/run/aloop/sustain_latch", "r");
+    FILE* f = fopen(runStateFile("sustain_latch").c_str(), "r");
     if (!f) return true;
     int c = fgetc(f);
     fclose(f);
@@ -114,7 +121,7 @@ inline bool* inputRecordableDefaults() {
 }
 
 inline void loadInputRecordable(bool* out) {
-    loadInputModes(out, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), "/run/aloop/input_modes");
+    loadInputModes(out, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), runStateFile("input_modes").c_str());
 }
 
 inline bool inputRecordableAtBoot(int c) {
@@ -124,7 +131,7 @@ inline bool inputRecordableAtBoot(int c) {
 }
 
 inline void storeInputRecordable(const bool* recordable) {
-    FILE* f = fopen("/run/aloop/input_modes", "w");
+    FILE* f = fopen(runStateFile("input_modes").c_str(), "w");
     if (!f) {
         fprintf(stderr, "[input] could not persist the input modes to /run/aloop/input_modes\n");
         return;
@@ -135,7 +142,7 @@ inline void storeInputRecordable(const bool* recordable) {
 }
 
 inline void storeSustainLatch(bool latched) {
-    FILE* f = fopen("/run/aloop/sustain_latch", "w");
+    FILE* f = fopen(runStateFile("sustain_latch").c_str(), "w");
     if (!f) {
         fprintf(stderr, "[sustain] could not persist the latch to /run/aloop/sustain_latch\n");
         return;
@@ -412,6 +419,9 @@ public:
     std::array<char, kSynthTextRoom> synthParameterText(int parameter) const;
     const char* synthSoundName() const;
     const char* synthFamilyName() const;
+    int synthSoundIndex() const { return m_synth ? m_synth->sound() : -1; }
+    int synthKnobDial(int layer, int knob) const { return m_synth ? m_synth->knobDial(layer, knob) : -1; }
+    const char* synthKnobName(int layer, int knob) const { return m_synth ? m_synth->knobName(layer, knob) : ""; }
     void turnSynthParameter(int parameter, float by, ParamStore& ps);
     void synthParameterToBase(int parameter);
     void turnSynthFader(SynthFader fader, uint8_t data2);
@@ -557,8 +567,8 @@ private:
     bool m_followsMap = false;
     bool m_looperHeldFromTheMap[kLooperCount] = {};
     std::bitset<Sampler::NUM_DRUM> m_mapDrumsPlaying, m_mapDrumsRecording;
-    bool m_firstDrumBringsAKit = true;
     int m_kitButton = -1;
+    int m_factoryKit = -1;
     int m_finishedTake = -1;
     int m_synthTurnedLast = -1;
     bool m_cloudFollows = false;
@@ -621,9 +631,6 @@ private:
     void startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     void dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio, bool finishRecordings);
     void savePerformance(ParamStore& ps, AudioThread* audio, const NotePattern* livePattern);
-    static constexpr int kKitColumn = 1;
-    uint32_t m_kitsPlaced = 0;
-    void placeFactoryKits(PerformanceStore& store, Sampler* sampler);
 
     uint8_t m_microRepeatDiv = 0;
     bool m_shift = false;
@@ -818,7 +825,8 @@ private:
     void keepLoopAsBeforeTheHold(int looper, ParamStore& ps);
     uint8_t m_lowBits = 0;
     int finePlace(uint8_t data2) const { return data2 >= 127 ? kFaderTop : ((int)data2 << 7) + m_lowBits; }
-    static float baseOfDial(SoundBank bank, int dial);
+    static float baseOfDial(SoundBank bank, int dial, const SurgeSynth* synth);
+    float baseOfDial(SoundBank bank, int dial) const { return baseOfDial(bank, dial, m_synth); }
     void dialToBase(SoundBank bank, int dial, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     void setBankDial(SoundBank bank, int dial, float v, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     uint32_t m_undoSerial[kUndoKinds] = {};
@@ -875,6 +883,8 @@ private:
     static bool isStillKept(const ErasedLoop& e);
     bool canComeBack(const ErasedLoop& e) const { return isStillKept(e) && !m_looperHasContent[e.looper] && !m_looperRecording[e.looper]; }
     void restoreLoop(const ErasedLoop& e, ParamStore& ps, LinkBridge* link);
+    void adoptPeerGrid(ParamStore& ps, LinkBridge* link);
+    bool anyTakeRuns() const;
 
     struct ClearedPreset {
         int slot = -1;

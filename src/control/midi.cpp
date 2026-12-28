@@ -316,7 +316,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     return v;
 }
 
-static void followPartnerTempo(ApcGrid& grid, LinkBridge* link, double bpm, bool plays) {
+static void followPartnerTempo(ApcGrid& grid, LinkBridge* link, double newBpm, double bpm, bool plays) {
     if (!link || !plays) {
         grid.partnerKeepsTempo(false);
         return;
@@ -324,8 +324,8 @@ static void followPartnerTempo(ApcGrid& grid, LinkBridge* link, double bpm, bool
     const LinkSnapshot session = link->audioRead();
     const bool clockRuns = clockReceiversRun();
     const bool mayTakeIt = grid.isEmpty() && !session.synced && !clockRuns;
-    if (mayTakeIt && std::fabs(session.bpm - bpm) > 0.05) {
-        link->imposeTempo(bpm);
+    if (mayTakeIt && newBpm > 0.0 && std::fabs(session.bpm - newBpm) > 0.05) {
+        link->imposeTempo(newBpm);
         link->resetTempoAuthority();
     }
     grid.partnerKeepsTempo(mayTakeIt || std::fabs(session.bpm - bpm) < 0.5);
@@ -682,7 +682,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             publishBleStatus(ble.status());
             if (ble.pairing() == BlePairing::Paired || ble.pairing() == BlePairing::Failed) radio.showResult(ble.pairing() == BlePairing::Paired, n);
         }
-        const int light = portal.approval() == PortalApproval::Pending ? (int)kLedGreenBlink : radio.light(n, ble.pairing());
+        const int light = portal.approval() == PortalApproval::Pending ? (int)(portal.approvalArmed() ? kLedGreen : kLedGreenBlink) : radio.light(n, ble.pairing());
         if (light != radioLightShown) {
             radioLightShown = light;
             leds.showRadioLight(light);
@@ -718,7 +718,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto showHandTurn = [&](int dial) { if (grid.heldRow() && dial >= 0) portal.handTurned((uint8_t)dial); };
     auto dispatch = [&](const MidiMsg& msg) {
         if (isNoteType(msg.type)) portal.notePressed(msg.channel, msg.d1, messagePressed(msg));
-        if (portal.approvalTakes(msg.type, msg.channel, msg.d1, msg.d2, kApcPadAutomation, pressedFrom)) { fullRefreshOwed = true; return; }
+        portal.approvalSees(msg.type, msg.channel, msg.d1, msg.d2, kApcPadAutomation, pressedFrom);
         if (passkeyPadTakes(msg)) return;
         observeRadioPad(msg);
         fullRefreshOwed = true;
@@ -951,7 +951,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (!mayHaveChanged && at < linkedKeyboardsWakeAt) return;
         linkedKeyboardsWakeAt = INT64_MAX;
         std::unique_ptr<KeyboardView> view;
-        double partnerBpm = 0.0;
+        double partnerBpm = 0.0, newPartnerBpm = 0.0;
         bool partnerPlays = false;
         auto serve = [&](auto& surface, size_t room, int64_t roomReturns, auto&& send) {
             KeyboardLink& link = surface.linkToKeyboard;
@@ -965,6 +965,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
             partnerPlays = partnerPlays || link.partnerPlays();
             if (link.partnerPlays()) partnerBpm = link.partnerBpm();
+            if (const double said = link.takeNewTempo(); said > 0.0) newPartnerBpm = said;
             bool sentSomething = false;
             const bool allSent = link.answered(room, [&](const uint8_t* midi, size_t n) {
                 sentSomething = true;
@@ -1006,7 +1007,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (!b.logic || !b.linkToKeyboard.open()) continue;
             serve(b, ble.waitingToSend(i) ? 0 : kKeyboardRadioRoom, ble.linkIntervalUs(i), [&](const uint8_t* midi, size_t n) { ble.sendInTurn(i, midi, n, monotonicRawMicros()); });
         }
-        followPartnerTempo(grid, session, partnerBpm, partnerPlays);
+        followPartnerTempo(grid, session, newPartnerBpm, partnerBpm, partnerPlays);
     };
     int64_t keyboardClocksWakeAt = INT64_MAX;
     auto serveKeyboardClocks = [&]() {
@@ -1107,6 +1108,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         publishShownSurface();
         publishShownHold();
         portal.publishMoves(grid.dialsWithAMove());
+        portal.publishSynthSound(grid.synthSoundIndex());
         portal.publishPage((PortalDialPage)grid.dialPage(), (grid.shiftHeld() ? kPortalShiftHeld : 0u) | (grid.undoAvailable() ? kPortalUndoAvailable : 0u), controllers);
     };
     auto serveBleRequests = [&]() {
@@ -1202,12 +1204,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     int64_t lastFlashNextMicros = -1;
     std::vector<struct pollfd> pfds;
     size_t basePollCount = 0;
-    size_t listenSlot = 0, connSlot = 0, remoteSlot = 0, watchSlot = 0, sequencerSlot = 0;
+    size_t listenSlot = 0, connSlot = 0, newcomerSlot = 0, remoteSlot = 0, watchSlot = 0, sequencerSlot = 0;
     const int sequencerWakeFd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     if (audio && audio->sequencer() && sequencerWakeFd >= 0) audio->sequencer()->attachFollowerWake(sequencerWakeFd);
     bool anySoftwareLedSurface = false;
     auto rebuildPollSet = [&]() {
-        size_t total = 5;
+        size_t total = 6;
         anySoftwareLedSurface = false;
         for (auto& s : surfaces) {
             total += (size_t)s->nfds;
@@ -1225,6 +1227,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         remoteSlot = at + 2;
         watchSlot = at + 3;
         sequencerSlot = at + 4;
+        newcomerSlot = at + 5;
         pfds[listenSlot] = pollfd{injected.listener(), POLLIN, 0};
         pfds[remoteSlot] = pollfd{remoteMidiQueue().wakeFd(), POLLIN, 0};
         pfds[watchSlot] = pollfd{fileWatch.fd(), POLLIN, 0};
@@ -1317,6 +1320,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const size_t bleSlots = pfds.size() - basePollCount;
         labKeyboard.appendPollFds(pfds);
         pfds[connSlot] = pollfd{injected.client(), POLLIN, 0};
+        pfds[newcomerSlot] = pollfd{injected.newcomer(), POLLIN, 0};
         const timespec wait{ (time_t)(waitUs / 1000000), (long)(waitUs % 1000000) * 1000 };
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
@@ -1348,7 +1352,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         }
         if (pr > 0) {
-            injected.service(pfds[listenSlot].revents, pfds[connSlot].revents, [] { return remoteToken().current(); },
+            injected.service(pfds[listenSlot].revents, pfds[connSlot].revents, pfds[newcomerSlot].revents, [] { return remoteToken().current(); },
                 [&] {
                     injectParser = MidiParser{};
                     injectSource = openForPlayersWithoutACable();

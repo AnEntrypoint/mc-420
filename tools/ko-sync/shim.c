@@ -354,6 +354,22 @@ static void keep_window(int64_t at, float v) {
     atomic_store(&window_at, 0);
 }
 
+static int apc_is_off(void) {
+    static char path[512];
+    static _Atomic int pulls = -1;
+    if (atomic_load(&pulls) < 0) atomic_store(&pulls, getenv("KO_CONTROLLER_PULL") != NULL);
+    if (!atomic_load(&pulls)) return 0;
+    if (!path[0]) snprintf(path, sizeof path, "%s/apc.off", getenv("KO_ASOUND") ? getenv("KO_ASOUND") : "");
+    return access(path, F_OK) == 0;
+}
+
+static _Atomic int apc_handle_dead;
+
+static void drop_apc_bytes(void) {
+    uint8_t gone[256];
+    while (apc.fds[0] >= 0 && read(apc.fds[0], gone, sizeof gone) > 0) {}
+}
+
 static void apc_send(uint8_t a, uint8_t b, uint8_t c) {
     const uint8_t m[3] = { a, b, c };
     if (write(apc.fds[1], m, 3) != 3) record('d', now_ns(), 1);
@@ -416,6 +432,11 @@ static int open_apc_input(void) {
 }
 
 void shim_player_midi(const uint8_t *bytes, size_t n) {
+    if (apc_is_off()) {
+        static const uint8_t wake = 0xFE;
+        if (!atomic_exchange(&apc_handle_dead, 1) && open_apc_input() == 0 && write(apc.fds[1], &wake, 1) != 1) record('d', now_ns(), 1);
+        return;
+    }
     if (open_apc_input() != 0 || write(apc.fds[1], bytes, n) != (ssize_t)n) record('d', now_ns(), (long)n);
 }
 
@@ -425,8 +446,10 @@ int snd_rawmidi_open(snd_rawmidi_t **in, snd_rawmidi_t **out, const char *name, 
     sscanf(name, "hw:%d", &card);
     fprintf(stderr, "[shim] rawmidi %s opened for%s%s\n", name, in ? " input" : "", out ? " output" : "");
     if (card == kApcCard) {
+        if (apc_is_off()) return -ENODEV;
         const int failed = open_apc_input();
         if (failed) return failed;
+        if (atomic_exchange(&apc_handle_dead, 0)) drop_apc_bytes();
         if (in) *in = &apc;
         if (out) *out = &apc;
         return 0;
@@ -448,6 +471,7 @@ int snd_rawmidi_open(snd_rawmidi_t **in, snd_rawmidi_t **out, const char *name, 
 
 int snd_rawmidi_close(snd_rawmidi_t *m) {
     if (m == &ko) record('o', now_ns(), 0);
+    if (m == &apc && apc_is_off()) drop_apc_bytes();
     return 0;
 }
 
@@ -564,17 +588,27 @@ ssize_t snd_rawmidi_write(snd_rawmidi_t *m, const void *data, size_t n) {
     return (ssize_t)n;
 }
 
+static int steady_input(void) {
+    static int steady = -1;
+    if (steady < 0) steady = getenv("KO_STEADY_INPUT") != NULL;
+    return steady;
+}
+
 ssize_t snd_rawmidi_read(snd_rawmidi_t *m, void *data, size_t n) {
+    if (m == &apc && (apc_is_off() || atomic_load(&apc_handle_dead))) {
+        drop_apc_bytes();
+        return -ENODEV;
+    }
     const ssize_t r = read(m->fds[0], data, n);
     if (r < 0) return -errno;
     if (m == &keyboard) return r;
     uint8_t *b = data;
     ssize_t kept = 0;
     for (ssize_t i = 0; i < r; i++) {
-        if (b[i] == 0xF9) atomic_store(&bass_on, 0);
-        else if (b[i] == 0xFD) atomic_store(&bass_on, 1);
-        else if (b[i] == 0xF5) open_window(now_ns(), 2);
-        else if (b[i] == 0xF6) atomic_store(&sample_chirp, 1);
+        if (b[i] == 0xF9) { if (!steady_input()) atomic_store(&bass_on, 0); }
+        else if (b[i] == 0xFD) { if (!steady_input()) atomic_store(&bass_on, 1); }
+        else if (b[i] == 0xF5) { if (!steady_input()) open_window(now_ns(), 2); }
+        else if (b[i] == 0xF6) { if (!steady_input()) atomic_store(&sample_chirp, 1); }
         else b[kept++] = b[i];
     }
     return kept ? kept : -EAGAIN;
@@ -708,6 +742,10 @@ int stat64(const char *path, struct stat64 *st) {
 int stat(const char *path, struct stat *st) {
     if (strcmp(path, "/dev/snd/midiC3D0") == 0 && keyboard.fds[0] >= 0) return fstat(keyboard.fds[0], st);
     if (strcmp(path, "/dev/snd/midiC1D0") == 0) {
+        if (apc_is_off()) {
+            errno = ENOENT;
+            return -1;
+        }
         if (played_by_socket()) open_apc_input();
         return fstat(apc.fds[0], st);
     }

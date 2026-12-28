@@ -39,6 +39,7 @@ private:
 };
 
 constexpr uint32_t kWavHeaderBytes = 44;
+constexpr float kLoudestStoredSample = 64.0f;
 
 class WavWriter {
 public:
@@ -243,7 +244,7 @@ private:
             for (uint32_t i = 0; i < run; i++) {
                 if (floats()) {
                     std::memcpy(&samples[i], raw + i * 4u, 4);
-                    if (!std::isfinite(samples[i])) return false;
+                    if (!(std::fabs(samples[i]) <= kLoudestStoredSample)) return false;
                     samples[i] *= gain;
                 } else {
                     const float v = (float)(int16_t)(raw[i * 2u] | raw[i * 2u + 1u] << 8);
@@ -292,7 +293,7 @@ private:
 
 constexpr int kLowestClipRate = 8000;
 constexpr int kHighestClipRate = 192000;
-constexpr uint32_t kLongestClipSeconds = 5;
+constexpr uint32_t kLongestClipSeconds = 20;
 
 class RateConverter {
 public:

@@ -37,7 +37,7 @@
       "note": 51,
       "key": "D#3",
       "role": "snare-2",
-      "use": "second backbeat voice: handclaps, or a stick snare beside a brush kit"
+      "use": "second backbeat voice: a second snare or stick drum beside the main one"
     },
     {
       "note": 52,
@@ -139,7 +139,7 @@
       "note": 68,
       "key": "G#4",
       "role": "perc-2",
-      "use": "percussion: tuned log drum, tambourine or snap"
+      "use": "percussion: tuned log drum, tambourine or wood"
     },
     {
       "note": 69,
@@ -211,17 +211,17 @@
       "loudness_lufs": -9.0
     },
     "3": {
-      "file": "03-clap.wav",
+      "file": "03-snare-2.wav",
       "note": 51,
       "key": "D#3",
       "role": "snare-2",
       "gain": 0.37,
-      "sound": "909-style clap: four noise bursts through a 1.15 kHz band-pass and a short tail, matched to a TR-909 recording",
+      "sound": "dry drum-machine second snare: higher tone and shorter wire decay than the main snare, no room",
       "sources": [
         "made"
       ],
-      "seconds": 0.451,
-      "peak_dbfs": -1.67,
+      "seconds": 0.32,
+      "peak_dbfs": -3.49,
       "loudness_lufs": -10.0
     },
     "4": {

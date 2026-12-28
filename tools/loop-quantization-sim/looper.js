@@ -10,7 +10,7 @@ function initLooperDsp() {
   return {
     fin: 0, act: 0, widx: 0, wlen: 1, rsm: 0, coff: 0, rpos: 0, gate: 0,
     beatScale: 1, bakedSpeed: 1,
-    recPrevEdge: 0, buf: [],
+    recPrevEdge: 0, masterLenPrev: 0, armedOnGrid: 0, buf: [],
   };
 }
 
@@ -18,7 +18,7 @@ function stepSample(s, inp) {
   const {
     recN, finishReqN, finishTargetN, eraseN, clearAll,
     masterPhase, masterPhasePrev, masterLen, recordedBeats,
-    effSpeed, manualSpeed, inputSample = 0,
+    effSpeed, manualSpeed, inputSample = 0, firstTakeAge = -1,
   } = inp;
 
   const wipe = Math.max(clearAll, eraseN);
@@ -82,15 +82,22 @@ function stepSample(s, inp) {
 
   const wrapLenCur = Math.max(1, wlenNext);
 
-  const rsmNext = armEdge ? masterPhase : s.rsm;
+  const anchorNow = masterLen >= 0.5 && s.masterLenPrev < 0.5 && s.gate > 0.5 && s.armedOnGrid !== masterLen;
+  const anchorRate = Math.max(0.1, Math.min(8.0, effSpeed / manualSafe));
+  const passed = Math.round((firstTakeAge * anchorRate - masterPhase) / Math.max(1.0, masterLen)) * masterLen;
+  const anchored = firstTakeAge >= 0
+    ? (firstTakeAge - (s.widx + 1)) * anchorRate - passed
+    : masterPhase - (s.widx + 1) * anchorRate;
+  const rsmNext = armEdge ? masterPhase : (anchorNow ? anchored : s.rsm);
+  const coffKept = anchorNow ? 0 - masterTurns * masterLen : s.coff;
   const cycleInc = masterLen < 0.5 ? wrapLenCur : beatScaleNext * masterLen;
   const coffNext = armEdge
     ? 0.0
     : (finishEdge
-      ? wrapAbs(beatScaleNext * (s.coff + masterTurns * masterLen), wrapLenCur)
+      ? wrapAbs(beatScaleNext * (coffKept + masterTurns * masterLen), wrapLenCur)
       : (gateCur > 0.5
-        ? s.coff + masterTurns * masterLen
-        : (masterTurns !== 0 ? wrapAbs(s.coff + masterTurns * cycleInc, wrapLenCur) : s.coff)));
+        ? coffKept + masterTurns * masterLen
+        : (masterTurns !== 0 ? wrapAbs(coffKept + masterTurns * cycleInc, wrapLenCur) : coffKept)));
   const absPos = wrapAbs(beatScaleNext * (masterPhase - rsmNext) + inp.latencyBiasN + coffNext, wrapLenCur);
   const varispeedActive = (inp.legacyLinkVarispeed === true ? effSpeed !== 1.0 : manualSafe !== 1.0) || bakedActive;
   const manualPunchActive = Math.abs(effSpeed - 1.0) > 0.3;
@@ -107,6 +114,8 @@ function stepSample(s, inp) {
     rsm: rsmNext, coff: coffNext, rpos: rposNext, gate: gateNext,
     beatScale: beatScaleNext, bakedSpeed: bakedSpeedNext,
     recPrevEdge: recN > 0.5 ? 1 : 0,
+    masterLenPrev: masterLen,
+    armedOnGrid: armEdge ? masterLen : s.armedOnGrid,
     buf: s.buf, out: s.buf[Math.floor(rposNext)] || 0,
     armEdge, finishEdge,
   };

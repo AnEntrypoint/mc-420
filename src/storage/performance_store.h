@@ -90,6 +90,7 @@ class SharedClips {
 public:
     explicit SharedClips(std::string folder = "") : m_folder(std::move(folder)) {}
     bool read(const std::string& name, int sampleRate, float gain, Sampler::Clip& out);
+    const std::string& folder() const { return m_folder; }
 
 private:
     std::string m_folder;
@@ -195,6 +196,7 @@ private:
     void lookForKits();
     void readKits(const std::string& root);
     bool readResidentKit(const std::string& root, int k);
+    void pruneStaleFactoryCopies();
     void waitForWork();
     void requestKitsOnceAudioRuns(int frames);
     void removeFolder();

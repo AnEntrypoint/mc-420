@@ -15,6 +15,8 @@ BUDGET_FILE = 'tools/efficiency/budget.json'
 TARGET_SOURCE = 'src/dsp/audio_thread.cpp'
 DRUM_MACHINE_SOURCE = 'src/dsp/coded_drum_machine.c'
 STAGE_BLOCKS = 750
+CODED_KITS = (('sampler/coded', 13), ('sampler/coded-dearest', 15))
+PASSED_KITS_SOURCE = 'src/dsp/coded_drums/passed.h'
 STAGE_SCENARIOS = (('build', ('idle', 'sound', 'controls')), ('cloud', ('idle', 'sound', 'controls')), ('pre', ('idle', 'sound', 'voices', 'controls', 'turning')), ('space', ('idle', 'sound', 'controls')),
                    ('post', ('idle', 'sound', 'voices', 'controls')), ('swirl', ('idle', 'controls')), ('punch', ('idle', 'controls')),
                    ('cut', ('idle', 'controls')))
@@ -70,6 +72,15 @@ def compile_database(out):
     run(['cmake', '-S', 'src', '-B', cmake, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
          '-DFETCHCONTENT_FULLY_DISCONNECTED=ON', '-DFETCHCONTENT_SOURCE_DIR_ABLETONLINK=' + absent_link])
     return os.path.join(cmake, 'compile_commands.json')
+
+
+def passed_shelf_kits():
+    try:
+        text = open(os.path.join(ROOT, PASSED_KITS_SOURCE)).read()
+    except OSError:
+        return 0
+    found = re.search(r'SND_PASSED_KITS\s*=\s*(\d+)', text)
+    return int(found.group(1)) if found else 0
 
 
 def compiled_drum_machine(database, bin_dir):
@@ -226,10 +237,10 @@ def surge_parts(base):
 
 def surge_engines(out, bench, clock):
     base = os.path.join(out, 'callgrind', 'surge.out')
-    command = ['valgrind', '--tool=callgrind', '--compress-strings=no', '--dump-before=*SurgeSynth::setDial*',
+    command = ['valgrind', '--tool=callgrind', '--compress-strings=no',
                '--callgrind-out-file=' + base, bench] + list(SURGE_ARGS)
     with open(os.path.join(out, 'callgrind', 'surge.vg'), 'w') as log:
-        process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
+        process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
         deadline = time.monotonic() + SURGE_DEADLINE_S
         while process.poll() is None and len(surge_parts(base)) <= len(SURGE_STAGES) + 1:
             if time.monotonic() > deadline:
@@ -248,27 +259,12 @@ def surge_engines(out, bench, clock):
         if len(segments) == len(SURGE_STAGES):
             break
     if len(segments) < len(SURGE_STAGES):
-        for path in surge_parts(base)[:4]:
-            with open(path) as f:
-                called = sorted({line.strip()[:120] for line in f if line.startswith(('cfn=', 'fn=')) and re.search(r'chooseEngine|SurgeSynth::(set|render|recall)|main', line)})
-            print('budget: %s: %s' % (os.path.basename(path), '; '.join(called[:24])), file=sys.stderr)
-        print(subprocess.run("readelf -sW %s | grep -E ' main$|chooseEngine|SurgeSynth6render|SurgeSynth12setPatch|SurgeSynth7setDial|main.cold' ; readelf -SW %s | head -60; readelf -lW %s | head -40" % (bench, bench, bench), shell=True, capture_output=True, text=True).stdout, file=sys.stderr)
-        for path in surge_parts(base)[-1:]:
-            costs, now = {}, ''
-            with open(path) as f:
-                called = False
-                for line in f:
-                    if line.startswith('fn='): now = line[3:].strip()
-                    elif line.startswith('calls='): called = True
-                    elif line[:1] in '0123456789+-*':
-                        parts = line.split()
-                        if not called and len(parts) > 1 and parts[-1].isdigit(): costs[now] = costs.get(now, 0) + int(parts[-1])
-                        called = False
-            for name, cost in sorted(costs.items(), key=lambda x: -x[1])[:30]: print('cost', cost, name[:140], file=sys.stderr)
+        for path in surge_parts(base)[:4] + [base] * os.path.exists(base):
+            print('budget: %s: %d renders' % (os.path.basename(path), call_count(path, r'SurgeSynth::render\(')), file=sys.stderr)
         print('budget: %d dumps, the bench ended with %s' % (len(surge_parts(base)), process.returncode), file=sys.stderr)
         with open(os.path.join(out, 'callgrind', 'surge.vg')) as log:
             print(''.join(log.readlines()[-60:]), file=sys.stderr)
-        raise BudgetError('surge: %d engine segments found, %d expected; chooseEngine in tools/surge-bench/bench.cpp must stay a called function' % (len(segments), len(SURGE_STAGES)))
+        raise BudgetError('surge: %d engine segments found, %d expected; tools/surge-bench/bench.cpp asks callgrind for a dump before each engine' % (len(segments), len(SURGE_STAGES)))
     if len({renders for _, renders, _ in segments}) != 1:
         raise BudgetError('surge: engine segments render different block counts: %s' % [r for _, r, _ in segments])
     rows = []
@@ -291,9 +287,11 @@ def count_jobs(inputs, bin_dir):
             name = '%s/%s' % (stage, scenario)
             command = [os.path.join(bin_dir, 'stages'), stage, scenario, str(STAGE_BLOCKS)]
             jobs.append((name, lambda out, s=name, c=command: collected(out, s, STAGE_BLOCKS, c)))
-    for scene in ('drums', 'coded', 'keys', 'grains'):
-        name = 'sampler/' + scene
-        command = [os.path.join(bin_dir, 'sampler-coded' if scene == 'coded' else 'sampler'), scene, str(SAMPLER_BLOCKS)]
+    sampler_scenes = [('sampler/' + scene, ['sampler', scene, str(SAMPLER_BLOCKS)]) for scene in ('drums', 'keys', 'grains')]
+    if passed_shelf_kits() != 0:
+        sampler_scenes += [(name, ['sampler-coded', 'coded', str(SAMPLER_BLOCKS), str(kit)]) for name, kit in CODED_KITS]
+    for name, words in sampler_scenes:
+        command = [os.path.join(bin_dir, words[0])] + words[1:]
         jobs.append((name, lambda out, s=name, c=command: collected(out, s, SAMPLER_BLOCKS, c)))
     loops = os.path.join(bin_dir, 'loops')
     for scene in ('steady', 'shuffle', 'busy', 'top', 'shaped', 'shaping', 'own', 'own-moving', 'everything'):

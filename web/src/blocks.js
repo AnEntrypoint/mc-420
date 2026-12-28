@@ -79,9 +79,10 @@ function dials() {
     node: el('div.dials', {}, el('div.dial-head', {}, chips, title), el('div.dial-row', {}, knobs)),
     frame() {
       const page = frame.dialPage(), sequence = frame.flag('pattern');
-      const labels = dialLabels(page, sequence);
-      knobs.forEach((k, i) => k.update(labels[i]));
-      setText(title, page === 1 || page === 3 || page > 5 ? dialPageName(page, sequence) : '');
+      const synthDials = page === 5 || page === 6 ? Array.from({ length: 8 }, (_, i) => frame.synthDial(i)) : null;
+      const labels = dialLabels(page, sequence, synthDials);
+      knobs.forEach((k, i) => k.update(labels[i] ?? ''));
+      setText(title, page === 5 || page === 6 ? frame.synthSound() : page === 1 || page === 3 || page > 5 ? dialPageName(page, sequence) : '');
       banks.forEach((b, i) => { setFlag(b, 'chosen', page >> 1 === i && page < 5); });
       setFlag(synth, 'chosen', page === 5 || page === 6);
       setFlag(pattern, 'chosen', page === 7);

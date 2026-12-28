@@ -94,6 +94,11 @@ public:
         self.sun_family = AF_UNIX;
         bind(aloop_, (sockaddr*)&self, sizeof self.sun_family);
         status_ = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        sockaddr_in instrument{};
+        instrument.sin_family = AF_INET;
+        instrument.sin_port = htons((uint16_t)options_.statusPort);
+        instrument.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        connect(status_, (sockaddr*)&instrument, sizeof instrument);
         for (int fd : { listener_, timer_, aloop_, status_, jobs_.fd() }) watchFd(fd, EPOLLIN, EPOLL_CTL_ADD);
         mounts_ = open("/proc/self/mounts", O_RDONLY | O_CLOEXEC);
         if (mounts_ >= 0) watchFd(mounts_, EPOLLPRI, EPOLL_CTL_ADD);
@@ -123,6 +128,11 @@ private:
     static constexpr int64_t kQuietAfterUs = 3000000;
     static constexpr int64_t kApprovalMs = 60000;
     static constexpr int64_t kTicketUs = 60000000;
+    static constexpr int64_t kFirstAskWaitUs = 10000000;
+    static constexpr int64_t kLongestAskWaitUs = 600000000;
+    static constexpr int64_t kForgetRefusalsUs = 3600000000;
+    static constexpr size_t kMostRefusals = 256;
+    static constexpr int64_t kFreshFrameUs = 1000000;
     static constexpr int64_t kLongestGuessWaitS = 300;
     static constexpr const char* kTakeRuns = "a take is being recorded. Change the password when it has ended";
     static constexpr double kSteadyAnchorUs = 250.0;
@@ -148,6 +158,7 @@ private:
         bool alive = !(events & (EPOLLERR | EPOLLHUP));
         if (alive && (events & (EPOLLIN | EPOLLRDHUP))) alive = readFrom(c);
         if (alive) alive = c.flush();
+        if (alive && c.mode == Connection::Mode::Http && !c.sending() && (!c.in.empty() || c.peerFinished)) alive = takeRequests(c) && c.flush();
         if (!alive) return drop(fd);
         settleWrites(c);
     }
@@ -185,7 +196,7 @@ private:
         const auto s = sessions_.find(fd);
         if (s != sessions_.end()) {
             releaseHeld(s->second);
-            if (pairing_.session == fd) cancelPairing();
+            if (pairing_.session == fd) giveUpPairing();
             sessions_.erase(s);
             waitingStatus_.erase(std::remove_if(waitingStatus_.begin(), waitingStatus_.end(), [fd](const auto& w) { return w.first == fd; }), waitingStatus_.end());
         }
@@ -207,10 +218,20 @@ private:
         }
     }
 
+    bool isStranger(const Connection& c) const {
+        if (c.mode == Connection::Mode::Upload || c.owesReply || c.fd() == pairing_.session) return false;
+        const auto s = sessions_.find(c.fd());
+        return s == sessions_.end() || s->second.browser.empty();
+    }
+
     bool evictOldest() {
-        int oldest = -1;
-        for (const auto& [fd, c] : connections_)
-            if (c->mode == Connection::Mode::Http && !c->sending() && (oldest < 0 || c->lastUsedUs < connections_[oldest]->lastUsedUs)) oldest = fd;
+        int idle = -1, any = -1;
+        for (const auto& [fd, c] : connections_) {
+            if (!isStranger(*c)) continue;
+            if (any < 0 || c->lastUsedUs < connections_[any]->lastUsedUs) any = fd;
+            if (!c->sending() && (idle < 0 || c->lastUsedUs < connections_[idle]->lastUsedUs)) idle = fd;
+        }
+        const int oldest = idle < 0 ? any : idle;
         if (oldest < 0) return false;
         drop(oldest);
         return true;
@@ -229,16 +250,23 @@ private:
             if (c.in.size() > kMaxMessageBytes + kMaxRequestBytes) return false;
             if (got < (ssize_t)sizeof chunk) break;
         }
+        if (ended) c.peerFinished = true;
         const bool understood = c.mode == Connection::Mode::WebSocket ? takeMessages(c) : takeRequests(c);
         if (!understood) return false;
-        if (ended) c.peerFinished = c.closeAfterSend = true;
+        if (ended && c.mode == Connection::Mode::Upload) return false;
+        if (ended && c.mode == Connection::Mode::WebSocket) c.closeAfterSend = true;
         return !ended || c.sending() || c.owesReply;
     }
 
     bool takeRequests(Connection& c) {
         while (c.mode == Connection::Mode::Http && !c.closeAfterSend) {
+            if (c.sending() && !c.flush()) return false;
+            if (c.sending()) return true;
             const size_t end = c.in.find("\r\n\r\n");
-            if (end == std::string::npos) return c.in.size() <= kMaxRequestBytes;
+            if (end == std::string::npos) {
+                if (c.peerFinished) c.closeAfterSend = true;
+                return c.in.size() <= kMaxRequestBytes;
+            }
             Request r;
             const bool good = parseRequest(std::string_view(c.in).substr(0, end), r);
             c.in.erase(0, end + 4);
@@ -348,6 +376,7 @@ private:
 
     bool takeMessages(Connection& c) {
         for (;;) {
+            if (c.queued() > Connection::kMaxQueued && (!c.flush() || c.queued() > Connection::kMaxQueued)) return false;
             WsMessage m;
             const WsParse got = takeWsMessage(c.in, m, kMaxMessageBytes);
             if (got == WsParse::NeedMore) return true;
@@ -479,6 +508,7 @@ private:
             memcpy(&f, datagram, sizeof f);
             if (f.magic != aloop::kPortalMagic || f.version != aloop::kPortalVersion || f.size != sizeof f) continue;
             unanswered_ = 0;
+            lastFrameUs_ = monotonicUs();
             if (!online_) { online_ = true; tellAll("{\"ev\":\"sound\",\"online\":true}"); }
             steady(f);
             watchApproval(f);
@@ -648,7 +678,8 @@ private:
         answer(true, "{\"name\":" + jsonText(row->second[1]) + ",\"stale\":" + (soundIsStale() ? "true" : "false") + "}");
     }
 
-    struct Pairing { int session = -1; uint8_t serial = 0; std::function<void(Session&)> approved; Answer answer; };
+    struct Pairing { int session = -1; uint8_t serial = 0; std::function<void(Session&)> approved; Answer answer; uint32_t asker = 0; };
+    struct Unapproved { int times = 0; int64_t notBeforeUs = 0; };
 
     void cancelPairing() {
         if (pairing_.session < 0) return;
@@ -658,12 +689,23 @@ private:
 
     void callPair(Session& s, const JsonValue& p, const Answer& answer) {
         if (approvalIsBusy(s, answer)) return;
-        std::string name = trimmed(p["name"].str).substr(0, 60);
+        std::string name = clipped(trimmed(p["name"].str), 60);
         std::replace_if(name.begin(), name.end(), [](unsigned char c) { return c < 0x20; }, ' ');
         if (name.empty()) name = "Browser";
-        if (last_.controllers == 0 && documents_.access().empty()) return admit(s, name, answer);
-        askForApproval(s, PortalApprover::PageOrHand, [this, name, answer](Session& approved) { admit(approved, name, answer); }, answer);
+        if (documents_.access().empty()) {
+            if (!controllersJustCounted()) { askFrame(); return answer(false, "the instrument is still looking for controllers. Try again"); }
+            if (last_.controllers == 0) return admit(s, name, answer);
+        }
+        if (pairing_.session == s.link->fd()) giveUpPairing();
+        const uint32_t peer = s.link->peer();
+        const auto before = unapproved_.find(peer);
+        const int64_t wait = before == unapproved_.end() ? 0 : before->second.notBeforeUs - monotonicUs();
+        if (wait > 0) return answer(false, "nobody approved the last requests from here. Ask again in " + std::to_string((wait + 999999) / 1000000) + " s");
+        askForApproval(s, PortalApprover::PageOrHand, [this, name, peer, answer](Session& approved) { unapproved_.erase(peer); admit(approved, name, answer); }, answer);
+        pairing_.asker = peer;
     }
+
+    bool controllersJustCounted() const { return (last_.flags & aloop::kPortalControllersCounted) && monotonicUs() - lastFrameUs_ < kFreshFrameUs; }
 
     bool approvalIsBusy(const Session& s, const Answer& answer) const {
         if (!online_) { answer(false, "the instrument is not answering yet"); return true; }
@@ -673,9 +715,9 @@ private:
     }
 
     void askForApproval(Session& s, PortalApprover approver, std::function<void(Session&)> approved, const Answer& answer) {
+        const std::string raw = rawOfHex(randomHex(1));
         uint8_t notes[3] = {};
-        const std::string raw = rawOfHex(randomHex(3));
-        for (int i = 0; i < 3; i++) notes[i] = (uint8_t)((unsigned char)raw[(size_t)i] % 12);
+        for (int i = 0; i < 3; i++) notes[i] = (uint8_t)(((unsigned char)raw[0] + i) % 12);
         const uint8_t serial = (uint8_t)(pairing_.serial + 1);
         pairing_ = Pairing{ s.link->fd(), serial, std::move(approved), answer };
         std::string request{ (char)PortalOp::AskApproval, (char)serial, (char)notes[0], (char)notes[1], (char)notes[2] };
@@ -687,8 +729,24 @@ private:
     }
 
     void callPairCancel(Session& s, const JsonValue&, const Answer& answer) {
-        if (pairing_.session == s.link->fd()) cancelPairing();
+        if (pairing_.session == s.link->fd()) giveUpPairing();
         answer(true, "");
+    }
+
+    void giveUpPairing() {
+        if (pairing_.asker) countUnapproved(pairing_.asker);
+        cancelPairing();
+    }
+
+    void countUnapproved(uint32_t peer) {
+        const int64_t now = monotonicUs();
+        for (auto it = unapproved_.begin(); it != unapproved_.end();)
+            if (now - it->second.notBeforeUs > kForgetRefusalsUs) it = unapproved_.erase(it);
+            else ++it;
+        if (unapproved_.size() >= kMostRefusals && !unapproved_.count(peer)) unapproved_.erase(unapproved_.begin());
+        Unapproved& u = unapproved_[peer];
+        u.times = std::min(u.times + 1, 16);
+        u.notBeforeUs = now + (u.times < 2 ? 0 : std::min(kLongestAskWaitUs, kFirstAskWaitUs << (u.times - 2)));
     }
 
     void admit(Session& s, const std::string& name, const Answer& answer) {
@@ -704,7 +762,8 @@ private:
         const PortalApproval state = (PortalApproval)f.approval;
         if (state != PortalApproval::Approved && state != PortalApproval::Expired) return;
         const Pairing done = pairing_;
-        cancelPairing();
+        if (state == PortalApproval::Expired) giveUpPairing();
+        else cancelPairing();
         const auto it = sessions_.find(done.session);
         if (it == sessions_.end()) return;
         if (state == PortalApproval::Approved) done.approved(it->second);
@@ -722,12 +781,8 @@ private:
     }
 
     void callStatus(Session& s, const JsonValue&, const Answer& answer) {
-        sockaddr_in at{};
-        at.sin_family = AF_INET;
-        at.sin_port = htons((uint16_t)options_.statusPort);
-        at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         if (waitingStatus_.size() < 32) waitingStatus_.push_back({ s.link->fd(), answer });
-        sendto(status_, "status", 6, 0, (sockaddr*)&at, sizeof at);
+        send(status_, "status", 6, 0);
     }
 
     void readStatus() {
@@ -905,7 +960,7 @@ private:
             before[key] = was == changed.end() ? "" : was->second[1];
             label += (label.empty() ? "" : ", ") + key;
         }
-        if (!p["label"].str.empty()) label = p["label"].str.substr(0, 80);
+        if (!p["label"].str.empty()) label = clipped(p["label"].str, 80);
         else label = "Changed " + label;
         if (values.empty() || !storeSettings(values)) return answer(false, "the settings could not be written");
         const int id = remember(s, label, [this, before] { return storeSettings(before); });
@@ -971,7 +1026,7 @@ private:
     void callMapSet(Session& s, const JsonValue& p, const Answer& answer) {
         const std::string before = documents_.midimap(), text = p["text"].str;
         if (text.size() > 200000 || !storeMap(text)) return answer(false, "the map could not be written");
-        const std::string label = p["label"].str.empty() ? "Controller map" : p["label"].str.substr(0, 80);
+        const std::string label = p["label"].str.empty() ? "Controller map" : clipped(p["label"].str, 80);
         remember(s, label, [this, before] { return storeMap(before); });
         answer(true, "");
     }
@@ -984,7 +1039,7 @@ private:
     }
 
     void callDriveList(Session&, const JsonValue&, const Answer& answer) { later([this] { return drive_.list(); }, answer); }
-    void callKitsList(Session&, const JsonValue&, const Answer& answer) { later([this] { return drive_.kits(); }, answer); }
+    void callKitsList(Session&, const JsonValue&, const Answer& answer) { later([this] { drive_.dropLegacyClaps(); return drive_.kits(); }, answer); }
     void later(std::function<std::string()> work, const Answer& answer) {
         auto result = std::make_shared<std::string>();
         jobs_.run([work = std::move(work), result] { *result = work(); }, [answer, result] { answer(!result->empty(), result->empty() ? "that did not work" : *result); });
@@ -1003,7 +1058,7 @@ private:
         return [this, work = std::move(work)] { jobs_.run([work] { work(); }, [this] { tellPaired("{\"ev\":\"drive\"}"); }); return true; };
     }
     void callDriveTitle(Session& s, const JsonValue& p, const Answer& answer) {
-        const std::string name = p["name"].str, title = trimmed(p["title"].str).substr(0, 80);
+        const std::string name = p["name"].str, title = clipped(trimmed(p["title"].str), 80);
         auto before = std::make_shared<std::string>();
         changeLater(s, "Renamed " + name + " to " + title, [=, this] { return drive_.retitle(name, title, *before); },
                     undoLater([=, this] { std::string unused; return drive_.retitle(name, *before, unused); }), answer);
@@ -1017,7 +1072,7 @@ private:
         return undoLater([=, this] { return drive_.putKitText(kit, *before); });
     }
     void callKitTitle(Session& s, const JsonValue& p, const Answer& answer) {
-        const std::string kit = p["kit"].str, title = trimmed(p["title"].str).substr(0, 40);
+        const std::string kit = p["kit"].str, title = clipped(trimmed(p["title"].str), 40);
         auto before = std::make_shared<std::string>();
         changeLater(s, "Renamed the kit " + kit + " to " + title, [=, this] { return drive_.retitleKit(kit, title, *before); }, undoKit(kit, before), answer);
     }
@@ -1257,6 +1312,7 @@ private:
     std::map<std::string, Ticket> tickets_;
     std::vector<std::pair<int, Answer>> waitingStatus_, waitingKeyboards_, waitingNearby_, waitingSelfTest_, waitingCounters_;
     Pairing pairing_;
+    std::map<uint32_t, Unapproved> unapproved_;
     bool passwordBusy_ = false;
     int wrongGuesses_ = 0;
     int64_t guessAgainUs_ = 0;
@@ -1266,6 +1322,7 @@ private:
     int64_t slowFieldsUs_ = 0;
     int64_t lastTouchUs_ = 0;
     int64_t lastChangeUs_ = 0;
+    int64_t lastFrameUs_ = 0;
     int unanswered_ = 0;
     bool online_ = false;
     bool ticking_ = false;

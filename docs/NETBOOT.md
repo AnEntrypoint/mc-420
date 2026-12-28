@@ -26,7 +26,9 @@ packs them again, and writes nothing unless the SHA-256 is the pipeline's. Betwe
 is 1.7 MB instead of 120.5 MB. Packing gives the same bytes only while gzip and libzstd pack alike;
 if they ever differ, the patch is refused and the full root has to be downloaded. When a new root goes
 on the Pi, add its row and drop the one that no Pi and no disk needs any more. Add it within three
-days of its run, before the root's artifact expires; from then on the cache keeps it while it is used.
+days of its run, before the root's artifact expires. After that the root is only in the Actions cache,
+which GitHub empties from the oldest entry when the repository's caches pass 10 GB, so a row can stop
+working on a busy day: the plan job then warns, makes no patch for it, and the full root is the way.
 
 To change a netbooted device without SSH, rewrite the served apkovl and reboot it:
 `python3 tools/netboot/apkovl-swap.py <root>/aloop.apkovl.tar.gz --set playback_gate_frames=192`
@@ -321,7 +323,11 @@ What it does each poll tick:
    `main` via the Actions API (no `gh` CLI dependency — raw `https.get`, same
    shape as looper's `httpsGet`/`downloadFile`).
 2. Compares its `head_sha` against `.netboot-update-sha` (sibling of
-   the netboot root) — matches looper's `.tftp-sha` tracking file.
+   the netboot root) — matches looper's `.tftp-sha` tracking file. The poller
+   writes it as `sha:sha`. A single sha in that file, written by hand, pins the
+   poller to that build (as `--pin` and `NETBOOT_PIN` do); the built sha then
+   goes to `.netboot-update-sha.built`. A file holding a single sha that an
+   earlier poller wrote also pins: delete it to follow `main` again.
 3. On a new sha: downloads that run's `aloop-aarch64-musl`
    and `delayverb-lv2` artifacts, unzips them (PowerShell `Expand-Archive` — no extra
    dependency), and re-runs `build-netboot.sh` with `ALOOP_BIN`/`DELAYVERB_LV2_DIR`

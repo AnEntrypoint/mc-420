@@ -8,6 +8,7 @@ HERE_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 . "$HERE_DIR/lib-boot-tree.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/sound-first.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/pack-apkovl.sh"
+FACTORY_KIT_COUNT=$(ls "$HERE_DIR"/../assets/factory-kits/*/kit.json | wc -l)
 note() { echo "[validate-netboot] $*"; }
 ok()   { echo "  OK   $*"; }
 bad()  { echo "  FAIL $*"; FAIL=1; }
@@ -94,7 +95,7 @@ if [ -f "$DIR/cmdline.txt" ]; then
 else bad "missing cmdline.txt"; fi
 
 _kits=$(tar -tf "$DIR/factory-kits.tar" 2>/dev/null | grep -c '/kit.json$' || true)
-[ "$_kits" = 5 ] && ok "factory-kits.tar holds the five drum kits" || bad "factory-kits.tar holds $_kits of the five drum kits"
+[ "$_kits" = "$FACTORY_KIT_COUNT" ] && ok "factory-kits.tar holds all $FACTORY_KIT_COUNT drum kits" || bad "factory-kits.tar holds $_kits of the $FACTORY_KIT_COUNT drum kits"
 
 if [ -f "$DIR/cmdline.txt" ]; then
   grep -q "aloop_root=http://[^ ]*/$PREBUILT_ROOT_NAME" "$DIR/cmdline.txt" && ok "cmdline.txt fetches the prebuilt root over HTTP" || bad "cmdline.txt has no aloop_root=http://.../$PREBUILT_ROOT_NAME"

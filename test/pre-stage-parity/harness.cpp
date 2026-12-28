@@ -299,6 +299,7 @@ struct FaustPath {
     float* ext;
     std::unique_ptr<SnacPeriodTracker> leader;
     aloop::PitchLockGuard guard;
+    aloop::OctaveRestore restore;
     float extNow = 0.0f;
     FaustPath() : dsp(new pre::AloopPreDsp()), leader(new SnacPeriodTracker()) {
         dsp->init((int)kRate);
@@ -311,7 +312,8 @@ struct FaustPath {
     void run(const Controls& c, Channels& ins, Channels& outs) {
         zones->set(c);
         pre::dubfx_poly_lead_shared_tracker(*leader, ins.ptrs[0], kBlock, ins.data[2][0] != 0.0f);
-        const float anchor = guard.update(leader->frequencyHz((float)kRate));
+        const float heard = leader->frequencyHz((float)kRate);
+        const float anchor = restore.apply(guard.update(heard), heard, leader->octavesLow());
         extNow = anchor > 1500.0f ? 1500.0f : anchor;
         *ext = extNow;
         dsp->compute(kBlock, ins.ptrs.data(), outs.ptrs.data());

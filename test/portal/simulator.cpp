@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <unistd.h>
 #include <chrono>
 #include <cmath>
 #include <csignal>
@@ -50,6 +51,22 @@ float g_heldDial[8] = {}, g_heldRest[8] = { 0.75f, 0.5f, 0, 0, 0.5f, 0, 0, 0.2f 
 float g_dial[8] = { 0, 0, 0.5f, 0, 0, 1, 0, 0.5f };
 std::atomic<bool> g_keep{true};
 std::atomic<bool> g_handOnApprovePad{false};
+
+bool handMessage(unsigned& status, unsigned& number, unsigned& value) {
+    static std::string typed;
+    char bytes[256];
+    for (pollfd in{ 0, POLLIN, 0 }; poll(&in, 1, 0) == 1;) {
+        const ssize_t got = read(0, bytes, sizeof bytes);
+        if (got <= 0) break;
+        typed.append(bytes, (size_t)got);
+    }
+    const size_t end = typed.find('\n');
+    if (end == std::string::npos) return false;
+    const bool whole = sscanf(typed.substr(0, end).c_str(), "%x %x %x", &status, &number, &value) == 3;
+    typed.erase(0, end + 1);
+    return whole;
+}
+std::atomic<int> g_controllers{1};
 std::atomic<uint32_t> g_messages{0};
 
 double beatAt(double us) { return us * kBpm / 60e6; }
@@ -186,6 +203,7 @@ void surfaceThread() {
     const char* const heldLoop = getenv("SIM_HELD_LOOP");
     const char* const padPage = getenv("SIM_SURFACE_PAGE");
     const uint8_t surface = profile ? (uint8_t)atoi(profile) : kPortalNoSurface, surfacePage = padPage ? (uint8_t)atoi(padPage) : 0;
+    int64_t letGoAtUs = 0;
     while (g_keep) {
         pollfd wait{ remoteMidiQueue().wakeFd(), POLLIN, 0 };
         poll(&wait, 1, 33);
@@ -199,7 +217,7 @@ void surfaceThread() {
             if (selfTest().takes(MidiMsg{ type, channel, c.bytes[1], c.bytes[2] })) return;
             MidiMsg mapped[2];
             s.mapInput(1, "Simulated keys", MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }, mapped, [&] { mapped[0] = MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }; return 1; });
-            if (s.approvalTakes(type, channel, c.bytes[1], c.bytes[2], kApprovePad, PortalApprover::PageOrHand)) return;
+            s.approvalSees(type, channel, c.bytes[1], c.bytes[2], kApprovePad, PortalApprover::PageOrHand);
             const bool on = type == 0x90 && c.bytes[2];
             if (type != 0xB0) s.notePressed(channel, c.bytes[1], on);
             for (const HoldRow& row : kHoldTable) {
@@ -217,8 +235,20 @@ void surfaceThread() {
             else if (channel == 0 && c.bytes[1] == kShift) g_shift = false;
         });
         selfTest().poll(selfTestFacts(), [](int, uint8_t) {}, [](int, bool) {});
-        if (g_handOnApprovePad.exchange(false))
-            for (const uint8_t type : { (uint8_t)0x90, (uint8_t)0x80 }) s.approvalTakes(type, 0, kApprovePad, type == 0x90 ? 127 : 0, kApprovePad, PortalApprover::Hand);
+        const auto byHand = [&](uint8_t status, uint8_t number, uint8_t value) {
+            s.approvalSees((uint8_t)(status & 0xF0), (uint8_t)(status & 15), number, value, kApprovePad, PortalApprover::Hand);
+            printf("instrument got %02x %02x %02x\n", status, number, value);
+            fflush(stdout);
+        };
+        for (unsigned status, number, value; handMessage(status, number, value);) byHand((uint8_t)status, (uint8_t)number, (uint8_t)value);
+        if (g_handOnApprovePad.exchange(false)) {
+            byHand(0x90, kApprovePad, 127);
+            letGoAtUs = PortalSurface::nowUs() + PortalSurface::kApprovalHoldUs + 100000;
+        }
+        if (letGoAtUs && PortalSurface::nowUs() >= letGoAtUs) {
+            letGoAtUs = 0;
+            byHand(0x80, kApprovePad, 0);
+        }
         for (int n = 0; n < 40; n++) {
             const int lp = looperOfPad(n);
             const Loop* l = lp >= 0 ? &g_loop[lp] : nullptr;
@@ -226,7 +256,7 @@ void surfaceThread() {
             s.noteLed(n, saved ? 5 : l && g_shift && !l->content && g_cleared[lp].content ? 2 : !l ? (n == 6 || n == 14 || n == 22 ? 1 : 0) : l->recording ? 3 : l->playing ? 1 : l->content ? 5 : 0);
         }
         s.noteLed(kTakeLight, g_take);
-        s.noteLed(kApprovePad, s.approval() == PortalApproval::Pending ? 2 : 0);
+        s.noteLed(kApprovePad, s.approval() != PortalApproval::Pending ? 0 : s.approvalArmed() ? 1 : 2);
         uint8_t there = 0;
         for (int d = 0; d < 8; d++) {
             if (g_held >= 0 && kHoldTable[g_held].dials[d].picture != Picture::Dark) there |= (uint8_t)(1u << d);
@@ -240,7 +270,7 @@ void surfaceThread() {
         s.publishMoves(1u << 5);
         s.publishTargets(heldLoop && g_held >= 0 ? 1u << atoi(heldLoop) : 0u, false);
         for (int p = 0; heldLoop && p < kPortalMovePoints; p++) s.publishMovePoint(5, p, 0.5f + 0.45f * std::sin(6.2831853f * (float)p / (kPortalMovePoints - 1)));
-        s.publishPage((PortalDialPage)(g_bank * 2), (g_shift ? (uint32_t)kPortalShiftHeld : 0u) | (std::any_of(g_cleared, g_cleared + 20, [](const Loop& l) { return l.content; }) ? (uint32_t)kPortalUndoAvailable : 0u), 1);
+        if (s.watched()) s.publishPage((PortalDialPage)(g_bank * 2), (g_shift ? (uint32_t)kPortalShiftHeld : 0u) | (std::any_of(g_cleared, g_cleared + 20, [](const Loop& l) { return l.content; }) ? (uint32_t)kPortalUndoAvailable : 0u), (uint8_t)g_controllers.load());
     }
 }
 }
@@ -251,6 +281,8 @@ int main(int argc, char** argv) {
     signal(SIGTERM, [](int) { g_keep = false; });
     signal(SIGINT, [](int) { g_keep = false; });
     signal(SIGUSR1, [](int) { g_handOnApprovePad = true; });
+    signal(SIGUSR2, [](int) { g_controllers = !g_controllers; });
+    if (const char* const there = getenv("SIM_CONTROLLERS")) g_controllers = atoi(there);
     for (int i : { 0, 1, 4, 9 }) { g_loop[i].content = g_loop[i].playing = true; g_loop[i].beats = i == 4 ? 8 : i == 9 ? 16 : 4; }
     g_loop[5].content = true;
     aloop::AudioThread audio;

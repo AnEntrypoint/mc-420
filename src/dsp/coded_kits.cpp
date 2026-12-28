@@ -20,6 +20,19 @@ constexpr int kLevelWindow = kCodedSampleRate / 20;
 constexpr int kLevelHop = kCodedSampleRate / 40;
 constexpr double kKickLoudestWindowDb = -13.9;
 constexpr int kSilentBelow = 4;
+constexpr int kControlMiddle = 8192;
+constexpr int kControlTop = 16383;
+constexpr float kControlRest = 0.03f;
+constexpr float kTuneReach = 24.0f;
+constexpr unsigned kTuneControl = 0;
+constexpr unsigned kDecayControl = 1;
+
+int controlOf(float twoSided) {
+    if (twoSided == 0.0f) return kControlMiddle;
+    const float raw = std::copysign(std::fabs(twoSided) * (1.0f - kControlRest) + kControlRest, twoSided);
+    return raw > 0.0f ? kControlMiddle + (int)std::lround(raw * (float)(kControlTop - kControlMiddle))
+                      : kControlMiddle + (int)std::lround(raw * (float)kControlMiddle);
+}
 
 void startPrepared(void *state, unsigned kit) {
     coded_drums_start(state, kit, kSeed);
@@ -52,6 +65,15 @@ CodedKitPlayer::CodedKitPlayer() { coded_drums_start(m_state.get(), 0, kSeed); }
 void CodedKitPlayer::prepare(unsigned kit) {
     coded_drums_kit(m_state.get(), kit);
     m_busy = true;
+}
+
+void CodedKitPlayer::shape(int semitones, float decay) {
+    const int tune = controlOf(std::clamp((float)semitones / kTuneReach, -1.0f, 1.0f));
+    const int shorter = controlOf(-std::clamp(decay, 0.0f, 1.0f));
+    for (unsigned d = 0; d < kCodedDrums; d++) {
+        coded_drums_control(m_state.get(), d, kTuneControl, tune);
+        coded_drums_control(m_state.get(), d, kDecayControl, shorter);
+    }
 }
 
 void CodedKitPlayer::hit(const CodedDrum &drum, int strength) {

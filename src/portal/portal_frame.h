@@ -59,13 +59,14 @@ enum PortalFlag : uint32_t {
     kPortalPhraseValid    = 1u << 16,
     kPortalPoolLocked     = 1u << 17,
     kPortalTooLoud        = 1u << 18,
+    kPortalControllersCounted = 1u << 19,
 };
 
 enum class PortalBluetooth : uint8_t { Pair = 'p', Cancel = 'c', Passkey = 'k', Forget = 'f', Choose = 'o' };
 
 enum class PortalApproval : uint8_t { None, Pending, Approved, Expired };
 enum class PortalApprover : uint8_t { PageOrHand, Hand };
-enum class PortalDialPage : uint8_t { Dub, DubShift, Build, Sampler, Cloud, Synth, SynthShift, Play, BuildHold, CloudHold, BigMoves };
+enum class PortalDialPage : uint8_t { Dub, DubShift, Build, Sampler, Cloud, Synth, SynthShift, Play, BuildHold, CloudHold, BigMoves, DubHold };
 
 enum PortalLoopState : uint8_t {
     kPortalLoopRecording = 1,
@@ -149,6 +150,9 @@ struct PortalFrame {
     uint16_t shelfPlaces;
     uint8_t chosenSound;
     uint8_t chosenKit;
+    char synthSound[11];
+    char synthFamily[11];
+    char synthDial[kPortalDials][11];
 };
 
 struct PortalKeyboard {
@@ -169,7 +173,8 @@ struct PortalMidiEvent {
 #pragma pack(pop)
 
 static_assert(offsetof(PortalFrame, anchorUs) == 16, "the browser reads the frame by offset");
-static_assert(sizeof(PortalFrame) == 800, "the browser reads the frame by offset");
+static_assert(offsetof(PortalFrame, dial) == 104 && offsetof(PortalFrame, led) == 280 && offsetof(PortalFrame, heldPads) == 482 && offsetof(PortalFrame, held) == 514 && offsetof(PortalFrame, dialRest) == 516 && offsetof(PortalFrame, move) == 540, "the bench on the lab MC-420 reads these places: the frame grows at its end, or kPortalVersion goes up");
+static_assert(sizeof(PortalFrame) == 910, "the browser reads the frame by offset");
 static_assert(sizeof(PortalMidiEvent) == 48, "the browser reads events by offset");
 static_assert(sizeof(PortalFrame) + 1 + kPortalMaxEvents * sizeof(PortalMidiEvent) <= kPortalDatagramMax, "one datagram carries a frame and its events");
 

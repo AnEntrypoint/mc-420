@@ -12,12 +12,17 @@ export function resultsOf(xml) {
 
 const PLANTED = /^\s*(PASS|FAIL) planted for (.+?)\s*$/gm;
 function faultOf(fault, own, found) {
-  if (fault === '-') return 'none';
   if (fault.startsWith('itself:')) {
     const planted = [...(own?.output ?? '').matchAll(PLANTED)].filter(([, , rule]) => rule === fault.slice('itself:'.length));
     return planted.length === 0 ? 'none' : planted.every(([, said]) => said === 'PASS') ? 'caught' : 'missed';
   }
   return { passed: 'caught', failed: 'missed' }[found.get(fault)?.result] ?? 'none';
+}
+
+function faultsTogether(line, own, found, plants) {
+  const planted = plants.filter((p) => p.id === line.covers && p.check === line.check).map((p) => 'planted: ' + p.rule);
+  const all = [...(line.fault === '-' ? [] : [line.fault]), ...planted].map((fault) => faultOf(fault, own, found));
+  return all.includes('missed') ? 'missed' : !all.length || all.includes('none') ? 'none' : 'caught';
 }
 
 function verdictOf(checks) {
@@ -32,13 +37,14 @@ function verdictOf(checks) {
   return { state: 'proven', played };
 }
 
-export function sheetOf({ functions, coverage, results, commit, run, made, packages, note }) {
+const WEIGHT = { 'not run': 0, passed: 1, failed: 2 };
+export function sheetOf({ functions, coverage, plants = [], results, commit, run, made, packages, note }) {
   const found = new Map();
-  for (const one of results) if (found.get(one.name)?.result !== 'failed') found.set(one.name, one);
+  for (const one of results) if (!(WEIGHT[found.get(one.name)?.result] >= WEIGHT[one.result])) found.set(one.name, one);
   const astray = coverage.filter((c) => !functions.some((f) => covers(c.covers, f.id)) || !c.check || !c.fault || /^itself:?\s*$/.test(c.fault));
   if (astray.length) throw new Error('tools/proofs/checks.tsv names no function, no check, no fault or no rule after "itself:" in: ' + astray.map((c) => c.covers).join(', '));
   return { instrument: 'MC-420', note, commit, run, made, packages, functions: functions.map((fn) => {
-    const checks = coverage.filter((c) => covers(c.covers, fn.id)).map((c) => { const own = found.get(c.check); return { name: c.check, result: own?.result ?? 'not run', fault: faultOf(c.fault, own, found), at: made }; });
+    const checks = coverage.filter((c) => covers(c.covers, fn.id)).map((c) => { const own = found.get(c.check); return { name: c.check, result: own?.result ?? 'not run', fault: faultsTogether(c, own, found, plants), at: made }; });
     return { ...fn, ...verdictOf(checks), checks };
   }) };
 }

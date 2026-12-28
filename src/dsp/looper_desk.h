@@ -3,6 +3,7 @@
 
 #include "loop_engine.h"
 #include "sample_pool.h"
+#include "flight_heard.h"
 #include "../control/looper_commands.h"
 
 #include <algorithm>
@@ -77,18 +78,20 @@ public:
     void adoptRestores(LoopEngine& engine, double masterPhase) {
         if (!m_restoreOwed) return;
         m_restoreOwed = false;
+        bool firstLoopReturns = false;
         for (int lp = 0; lp < kLoopers; lp++) {
             Kept& k = m_kept[lp];
             if (!k.restoreOwed) continue;
             k.restoreOwed = false;
             if (engine.takeState(lp) == LoopEngine::TakeState::Recording || holdsAnotherTake(engine, lp, k.take.serial)) { drop(k); continue; }
+            firstLoopReturns = firstLoopReturns || engine.firstLoopWasAway(k.take);
             engine.catchUpWithTheGrid(lp, masterPhase, k.take);
-            const double turn = k.take.s * k.take.v;
-            k.take.rposAtTop = k.take.rposAtTop + masterPhase * turn + turn;
+            k.take.rposAtTop += masterPhase * k.take.s * k.take.v;
             engine.adoptTake(lp, k.take);
             k.take.track.clear();
             k.by = KeptBy::Nothing;
         }
+        if (firstLoopReturns) engine.resumeMasterPhase(masterPhase);
         publishKept();
     }
 
@@ -123,6 +126,7 @@ private:
         const bool every = c.looper == LooperCommand::kEveryLooper;
         if (!every && (c.looper < 0 || c.looper >= kLoopers)) return;
         const int lp = c.looper;
+        heardInFlight().note(commandRecord(flightFrame().load(std::memory_order_relaxed), FlightKind::CommandTaken, (int)c.kind, c.looper, c.target));
         switch (c.kind) {
         case LooperCommand::Kind::Arm:
             drop(m_kept[lp]);
@@ -188,7 +192,7 @@ private:
     }
 
     void dropAll(KeptBy by) {
-        for (Kept& k : m_kept) if (k.by == by) drop(k);
+        for (Kept& k : m_kept) if (k.by == by && !k.restoreOwed) drop(k);
     }
 
     void keepOnly(const LoopEngine& engine, int lp, KeptBy by) {

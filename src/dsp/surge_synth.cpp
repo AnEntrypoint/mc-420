@@ -1,4 +1,5 @@
 #include "surge_synth.h"
+#include "flight_heard.h"
 #include "rt_arena.h"
 #include "seam_correction.h"
 
@@ -556,6 +557,13 @@ struct SurgeSynth::Impl {
         }
     }
 
+    void turnPatch(int n, float v) {
+        for (int l = 0; l < kLayers; l++)
+            for (int d = 0; d < kDials; d++)
+                if (synthpatch::kDialOfLayer[l][d] == n) return turn(true, l, d, synthpatch::Patch::toLayer(n, v));
+        turn(false, 0, n, v);
+    }
+
     void settle() {
         if (!surge->voices[0].empty()) return;
         if (gliding) {
@@ -687,6 +695,7 @@ struct SurgeSynth::Impl {
                 dial[l][d] = synthpatch::layerDefaults[l][d];
                 applyDial(l, d);
             }
+        synthpatch::Patch().recall(now, [this](int n, float v) { turnPatch(n, v); });
         for (Glide& g : glides) g.at = g.target = g.legacy ? dial[g.layer][g.dial] : now.values[g.dial];
         for (int i = 0; i < 8; i++) surge->process();
     }
@@ -870,19 +879,18 @@ void SurgeSynth::modWheel(int value) { push({EvCC, 1, (uint8_t)std::clamp(value,
 void SurgeSynth::sustain(bool down) { push({EvCC, 64, (uint8_t)(down ? 127 : 0), 0.0f}); }
 void SurgeSynth::setDial(int layer, int dial, float v01) {
     if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return;
-    const int n = synthpatch::kDialOfLayer[layer][dial];
+    const int n = knobDial(layer, dial);
     const float v = std::clamp(v01, 0.0f, 1.0f);
-    m_patch.set(n, synthpatch::Patch::fromLayer(layer, dial, v), [](int, float) {});
-    push({EvDial, (uint8_t)layer, (uint8_t)dial, v});
+    m_patch.set(n, synthpatch::Patch::fromDial(n, v), [this](int changed, float value) { sendPatchDial(changed, value); });
 }
 float SurgeSynth::dial(int layer, int dial) const {
     if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return 0.0f;
-    const int n = synthpatch::kDialOfLayer[layer][dial];
-    return synthpatch::Patch::toLayer(n, m_patch.value(n));
+    const int n = knobDial(layer, dial);
+    return synthpatch::Patch::toDial(n, m_patch.value(n));
 }
 void SurgeSynth::sendPatchDial(int n, float v01) {
     for (int l = 0; l < kLayers; l++)
-        for (int d = 0; d < kDials; d++)
+        for (int d = 0; d < synthpatch::kLayerDials; d++)
             if (synthpatch::kDialOfLayer[l][d] == n) {
                 push({EvDial, (uint8_t)l, (uint8_t)d, synthpatch::Patch::toLayer(n, v01)});
                 return;
@@ -963,6 +971,12 @@ void SurgeSynth::drain(uint32_t end, uint32_t startsAtLeast) {
     m_tail.store(t, std::memory_order_release);
 }
 
+void SurgeSynth::sayTaken(QueueEnds ends) {
+    if (ends.untimed == m_saidTaken.untimed && ends.timed == m_saidTaken.timed) return;
+    m_saidTaken = ends;
+    noteHeard(FlightKind::NoteTaken, (int)NoteTaker::Synth, ends.untimed, ends.timed);
+}
+
 void SurgeSynth::render(float* out, int n) {
     if (!m_impl) {
         for (int i = 0; i < n; i++) out[i] = 0.0f;
@@ -970,10 +984,12 @@ void SurgeSynth::render(float* out, int n) {
     }
     if (!m_threaded || n != m_workFrames) {
         const QueueEnds all = queueEnds();
+        sayTaken(all);
         renderDirect(out, n, all, all.untimed);
         return;
     }
     const QueueEnds now = queueEnds();
+    sayTaken(now);
     m_seen[m_renderCalls % (kMaxDepth + 1)] = now;
     m_renderCalls++;
     keepRoomForThisSound(now);

@@ -1,8 +1,10 @@
 #include "portal/portal_surface.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <memory>
+#include <thread>
 
 using namespace aloop;
 
@@ -21,7 +23,7 @@ struct Place { const char* name; size_t at, size, writtenAt, writtenSize; };
 #define IN_FRAME(field, at, size) Place{ #field, offsetof(PortalFrame, field), sizeof(PortalFrame::field), at, size }
 #define IN_LOOPER(field, at, size) Place{ "looper." #field, offsetof(PortalLooper, field), sizeof(PortalLooper::field), at, size }
 constexpr int kWrittenForVersion = 5;
-constexpr size_t kWrittenFrameSize = 800;
+constexpr size_t kWrittenFrameSize = 910;
 constexpr Place kPlaces[] = {
     IN_FRAME(magic, 0, 4),
     IN_FRAME(version, 4, 2),
@@ -86,6 +88,9 @@ constexpr Place kPlaces[] = {
     IN_FRAME(shelfPlaces, 796, 2),
     IN_FRAME(chosenSound, 798, 1),
     IN_FRAME(chosenKit, 799, 1),
+    IN_FRAME(synthSound, 800, 11),
+    IN_FRAME(synthFamily, 811, 11),
+    IN_FRAME(synthDial, 822, 88),
     IN_LOOPER(level, 0, 1),
     IN_LOOPER(volume, 1, 1),
     IN_LOOPER(state, 2, 1),
@@ -147,6 +152,16 @@ int main(int argc, char** argv) {
     Controller other{ *surface, 3, "OTHER" };
     check("a controller that takes over the source plays its own key", other.send(0x90, 0, 36, 100) == -7);
     check("and its release is its own", other.send(0x80, 0, 36, 0) == -7);
+
+    PortalSurface& counted = *surface;
+    counted.watch(false);
+    const bool early = counted.controllersCounted();
+    counted.publishPage(PortalDialPage::Dub, 0, 1);
+    counted.watch(false);
+    check("a count of controllers holds from its publishing while the page is watched", !early && counted.controllersCounted() && counted.controllers() == 1);
+    std::this_thread::sleep_for(std::chrono::microseconds(PortalSurface::kWatchLapseUs + 100000));
+    counted.watch(false);
+    check("after nobody has looked for a while the old count does not stand for a new one", !counted.controllersCounted());
 
     printf(failures ? "%d checks failed\n" : "the learned map lets go of what it pressed\n", failures);
     return failures ? 1 : 0;

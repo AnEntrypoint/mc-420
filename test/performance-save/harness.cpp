@@ -9,6 +9,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <sys/stat.h>
@@ -648,6 +649,10 @@ int main(int argc, char** argv) {
             if (rig2.clock > 48000L) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         expect(atBoot.kitsReady() == (1u << kFactoryKits) - 1u, "all five factory kits are read once the audio has run for a second");
+        bool noneShown = true;
+        for (int number = kFirstKitNumber; kitOfNumber(number).there(); number++)
+            noneShown = noneShown && !soundShelf().hasKit(kitOfNumber(number)) && !atBoot.shelfKit(kitOfNumber(number));
+        expect(noneShown, "a factory kit never stands on a coded kit's shelf place");
         std::printf("the five kits hold %.1f MB of the sample pool\n", (double)(freeBefore - samplePool().freeChunks()) * SamplePool::kChunkSamples * 4.0 / 1e6);
         for (int k = 0; k < kFactoryKits; k++) {
             const int button = 2 * (4 - k) + 1;
@@ -738,6 +743,52 @@ int main(int argc, char** argv) {
             rig4.sampler->shareStateBank(9, fromCopy);
             expect(fromCopy.drum[0].loaded && bankDigest(fromCopy) == digests[0], "and the copy holds the same audio");
             waitForLoad(noKits, PerformanceLoad::Adopted);
+        }
+        {
+            const std::string slotKit = kitPerformance + "/sampler/slot-09/kit.json";
+            std::string original;
+            expect(readTextFile(slotKit, original) && original.size() > 0, "the saved edm slot has its kit file");
+            JsonValue changed = jsonFile(slotKit);
+            const std::string oldDigest(64, 'a');
+            changed.fields["sha256"] = textValue(oldDigest);
+            expect(writeWhole(slotKit, jsonText(changed) + "\n"), "a saved performance can hold an older factory digest");
+            const std::string currentCopy = copies + "/" + kFactoryKitNames[0] + "-" + digests[0].substr(0, 16);
+            const std::string staleCopy = copies + "/" + kFactoryKitNames[0] + "-" + oldDigest.substr(0, 16);
+            expect(std::system(("cp -r " + currentCopy + " " + staleCopy).c_str()) == 0, "the drive holds an old factory copy with an old digest");
+            atBoot.refreshList();
+            waitFor([&] { return (atBoot.savedButtons() >> kitButton & 1u) != 0; });
+            Rig rigOld;
+            expect(atBoot.load(kitButton) && waitForLoad(atBoot, PerformanceLoad::Reading) == PerformanceLoad::Ready && startLoaded(atBoot, rigOld),
+                   "with the new factory kit resident, an old digest loads the new resident kit");
+            Sampler::Bank migrated;
+            migrated.reserve(&samplePool());
+            rigOld.sampler->shareStateBank(9, migrated);
+            expect(migrated.drum[3].loaded && access(staleCopy.c_str(), F_OK) != 0 && access((staleCopy + "/kit.json").c_str(), F_OK) != 0 && access(currentCopy.c_str(), F_OK) == 0,
+                   "the old digest uses the resident kit and its old copy is removed");
+            waitForLoad(atBoot, PerformanceLoad::Adopted);
+            PerformanceStore waiting(mount, 48000, { "/nowhere/*/factory-kits" });
+            waiting.refreshList();
+            waitFor([&] { return (waiting.savedButtons() >> kitButton & 1u) != 0; });
+            expect(waiting.load(kitButton) && waitForLoad(waiting, PerformanceLoad::Reading) == PerformanceLoad::Failed,
+                   "without resident kits an old digest is refused rather than loading the old copy");
+            expect(writeWhole(slotKit, original), "the saved slot is put back as it was");
+        }
+        {
+            const std::string root = mount + "/legacy-kits";
+            expect(std::system(("mkdir -p " + root + " && cp -r assets/factory-kits/edm " + root + "/edm").c_str()) == 0, "a stand-in legacy factory kit is laid out");
+            JsonValue legacyKit = jsonFile(root + "/edm/kit.json");
+            legacyKit.fields["slots"].fields["3"].fields["sound"] = textValue("a legacy clap");
+            expect(writeWhole(root + "/edm/kit.json", jsonText(legacyKit) + "\n"), "the legacy kit names a clap on pad 3");
+            PerformanceStore legacy(mount, 48000, { root });
+            Rig rigLegacy;
+            while (!(legacy.kitsReady() & 1u) && rigLegacy.clock < 48000L * 120) {
+                rigLegacy.block(0);
+                legacy.captureBlock(*rigLegacy.loops, rigLegacy.sampler.get(), rigLegacy.masterPhase);
+                if (rigLegacy.clock > 48000L) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            expect((legacy.kitsReady() & 1u) && legacy.kit(0).bank.drum[0].loaded && !legacy.kit(0).bank.drum[3].loaded,
+                   "a legacy factory kit's clap pad is left empty");
+            removeTree(root);
         }
         for (const SavedPerformance& p : withKits) if (p.folder != first) removeTree(p.folder);
         removeTree(copies);
@@ -899,6 +950,26 @@ int main(int argc, char** argv) {
     while (store.state() == PerformanceSave::Capturing) { rig.block(0); store.captureBlock(*rig.loops, rig.sampler.get(), (double)rig.phase[kFrames - 1], kFrames); }
     expect(waitForSave(store).state == PerformanceSave::Done && removedFolders(mount) == 0 && !store.canRestoreRemoved() && settled() && !store.restoreRemoved(),
            "the next save empties the trash");
+
+    saved = listPerformances(mount);
+    const std::string newest = saved.empty() ? "" : saved[0].folder;
+    std::string newestText, loop;
+    expect(readTextFile(newest + "/performance.json", newestText) && readTextFile(newest + "/loops/looper00.wav", loop, 64u << 20), "the newest save's manifest and first loop are read back");
+    for (const float wrong : { 4e25f, -1e9f, std::nanf("") }) {
+        std::string spoiled = loop;
+        std::memcpy(spoiled.data() + kWavHeaderBytes + 4000, &wrong, 4);
+        expect(writeWhole(newest + "/loops/looper00.wav", spoiled) && store.load(saved[0].button)
+               && waitForLoad(store, PerformanceLoad::Reading) == PerformanceLoad::Failed, "a loop file with an impossible sample is refused");
+        store.acknowledgeFailedLoad();
+    }
+    expect(writeWhole(newest + "/loops/looper00.wav", loop), "the loop is put back");
+    std::string farOut = newestText;
+    const size_t number = farOut.find("\"order\": ") + 9;
+    farOut.replace(number, farOut.find(',', number) - number, "1e308");
+    expect(writeWhole(newest + "/performance.json", farOut), "the manifest's order is spoiled");
+    const std::vector<SavedPerformance> spoiledOrder = listPerformances(mount);
+    expect(!spoiledOrder.empty() && spoiledOrder[0].order > 0 && spoiledOrder[0].order <= 1000000000L, "an impossible order in a manifest is held to a bound");
+    expect(writeWhole(newest + "/performance.json", newestText), "the manifest is put back");
 
     std::vector<SavedPerformance> full;
     for (int i = 0; i < 12; i++) full.insert(full.begin(), SavedPerformance{ "", i + 1, buttonForNewPerformance(full) });

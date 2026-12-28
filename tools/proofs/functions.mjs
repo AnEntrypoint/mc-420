@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { CONTROLS, DIAL_PAGES, SHIFT_JOBS } from '../../web/src/catalog.js';
 
 const beside = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
@@ -13,4 +13,6 @@ export const functions = [
   ...linesOf(beside('functions.tsv')).map(([id, group, name]) => ({ id, group, name })),
 ];
 export const coverage = linesOf(beside('checks.tsv')).map(([covers, check, fault]) => ({ covers, check, fault }));
+const plantsFile = new URL('plants.json', import.meta.url);
+export const plants = existsSync(plantsFile) ? JSON.parse(readFileSync(plantsFile, 'utf8')) : [];
 export const covers = (pattern, id) => (pattern.endsWith('*') ? id.startsWith(pattern.slice(0, -1)) : pattern === id);

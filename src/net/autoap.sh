@@ -119,8 +119,11 @@ start_ap() {
     pkill dnsmasq 2>/dev/null || true
     stop_hostapd
     ip addr flush dev "$IFACE" 2>/dev/null || true
-    ip addr add "$AP_IP" dev "$IFACE"
-    ip link set "$IFACE" up
+    if ! ip addr add "$AP_IP" dev "$IFACE" || ! ip link set "$IFACE" up; then
+        log "$IFACE cannot carry $AP_IP -- no mesh AP is being hosted, trying again in ${SCAN_INTERVAL}s"
+        write_role_state none
+        return 1
+    fi
     iw dev "$IFACE" set power_save off 2>/dev/null || true
     if ! hostapd -B "$CONF_DIR/hostapd.conf"; then
         log "hostapd failed to start on $IFACE -- no mesh AP is being hosted"
@@ -146,7 +149,8 @@ add_mesh_route() {
 }
 
 ap_has_clients() {
-    [ -n "$(iw dev "$IFACE" station dump 2>/dev/null)" ]
+    _stations="$(iw dev "$IFACE" station dump 2>/dev/null)" || return 0
+    [ -n "$_stations" ]
 }
 
 ap_up() {
@@ -154,6 +158,16 @@ ap_up() {
         *"type AP$NL"*) return 0 ;;
     esac
     return 1
+}
+
+ap_stays_up() {
+    ap_up && return 0
+    sleep 1
+    ap_up
+}
+
+serving_stations() {
+    pgrep hostapd >/dev/null 2>&1 && ap_up && ap_has_clients
 }
 
 reset_ap_scan_backoff() {
@@ -169,6 +183,14 @@ back_off_ap_scan() {
 
 startup() {
     state=""
+    if serving_stations; then
+        log "'$MESH_SSID' is already hosted here with stations attached -- keeping it up"
+        add_mesh_route
+        write_role_state ap
+        pgrep dnsmasq >/dev/null 2>&1 || dnsmasq -C "$CONF_DIR/dnsmasq.conf" || log "dnsmasq failed to start -- new stations get no lease"
+        state="AP"
+        return 0
+    fi
     peer_bssid="$(scan_mesh_bssid)"
     if [ -n "$peer_bssid" ]; then
         log "'$MESH_SSID' host $peer_bssid present at boot — joining as STA"
@@ -177,7 +199,7 @@ startup() {
             state="STA"
         else
             log "join failed — hosting instead"
-            start_ap
+            start_ap || true
             state="AP"
         fi
         return 0
@@ -202,7 +224,7 @@ startup() {
         fi
     done
     log "hold expired, no '$MESH_SSID' — hosting AP"
-    start_ap
+    start_ap || true
     state="AP"
 }
 
@@ -222,7 +244,7 @@ tick() {
                 retries=0
             elif [ "$retries" -ge "$STA_RETRY_LIMIT" ]; then
                 log "host gone after $retries attempts — taking over as AP"
-                start_ap
+                start_ap || true
                 state="AP"
                 retries=0
                 idle=0
@@ -230,9 +252,9 @@ tick() {
             fi
             ;;
         AP)
-            if ! ap_up; then
+            if ! ap_stays_up; then
                 log "AP not up on $IFACE -- restarting hostapd"
-                start_ap
+                start_ap || true
                 idle=0
                 return 0
             fi
@@ -250,7 +272,7 @@ tick() {
             if [ -z "$other" ]; then
                 back_off_ap_scan
                 log "no '$MESH_SSID' host seen in the AP-down scan -- restarting hostapd, next scan after ${ap_scan_wait}s alone"
-                start_ap
+                start_ap || true
                 return 0
             fi
             reset_ap_scan_backoff
@@ -262,7 +284,7 @@ tick() {
                 retries=0
             else
                 log "yield join failed — resuming AP"
-                start_ap
+                start_ap || true
             fi
             ;;
     esac

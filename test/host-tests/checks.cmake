@@ -97,7 +97,7 @@ function(aloop_check name script)
     set(speed slow)
   endif()
   set(labels ${ALOOP_TEST_LANE} ${speed} ${ALOOP_AREA} ${check_LABELS})
-  set(environment "T=${scratch}" "ALOOP_TEST_OUT=${ALOOP_TEST_OUT}" "CCACHE_BASEDIR=${ALOOP_REPO}" ${ALOOP_TEST_BASES} ${check_ENV})
+  set(environment "T=${scratch}" "ALOOP_TEST_OUT=${ALOOP_TEST_OUT}" "ALOOP_RUN_DIR=${scratch}/run" "CCACHE_BASEDIR=${ALOOP_REPO}" ${ALOOP_TEST_BASES} ${check_ENV})
   set_tests_properties("${name}" PROPERTIES
     WORKING_DIRECTORY ${ALOOP_REPO}
     LABELS "${labels}"

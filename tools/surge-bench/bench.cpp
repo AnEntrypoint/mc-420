@@ -52,6 +52,21 @@ static Run render(aloop::SurgeSynth& s, int block, int blocks) {
 
 constexpr int kDearestEngine = 12;
 
+static void costsUpToHereAreASegment() {
+#if defined(__aarch64__)
+    volatile unsigned long request[6] = {('C' & 0xffUL) << 24 | ('T' & 0xffUL) << 16, 0, 0, 0, 0, 0};
+    __asm__ volatile("mov x3, xzr\n\tmov x4, %0\n\t"
+                     "ror x12, x12, #3\n\tror x12, x12, #13\n\tror x12, x12, #51\n\tror x12, x12, #61\n\t"
+                     "orr x10, x10, x10"
+                     : : "r"(&request[0]) : "cc", "memory", "x3", "x4");
+#endif
+}
+
+static void chooseEngine(aloop::SurgeSynth& s, int engine) {
+    costsUpToHereAreASegment();
+    s.setPatchDial(aloop::synthpatch::Engine, ((float)engine + 0.5f) / (float)aloop::SurgeSynth::kEngines);
+}
+
 static void turnEveryPartUp(aloop::SurgeSynth& s) {
     using namespace aloop::synthpatch;
     s.setPatchDial(Width, 1.0f);
@@ -101,7 +116,7 @@ static int onsetRun(aloop::SurgeSynth& s, int voices, int block, float sr) {
     printf("engine  note:first  later   chord:first  later   held\n");
     double worstNote = 0.0, worstChord = 0.0, worstHeld = 0.0;
     for (int e = 0; e < aloop::SurgeSynth::kEngines; e++) {
-        s.setDial(0, 0, (e + 0.5f) / aloop::SurgeSynth::kEngines);
+        chooseEngine(s, e);
         render(s, block, secondBlocks / 4);
         double first[2] = {0.0, 0.0}, later[2] = {0.0, 0.0}, held = 0.0;
         for (int chord = 0; chord < 2; chord++) {
@@ -153,7 +168,7 @@ static int backlogRun(aloop::SurgeSynth& s, int voices, int block, float sr) {
     for (int e = 0; e <= aloop::SurgeSynth::kEngines; e++) {
         const bool everyPartSounds = e == aloop::SurgeSynth::kEngines;
         if (everyPartSounds) turnEveryPartUp(s);
-        s.setDial(0, 0, ((everyPartSounds ? kDearestEngine : e) + 0.5f) / aloop::SurgeSynth::kEngines);
+        chooseEngine(s, everyPartSounds ? kDearestEngine : e);
         render(s, block, 200);
         printf("%6d", e);
         for (int way = 0; way < 4; way++) {
@@ -206,7 +221,7 @@ static int worstPlayingRun(aloop::SurgeSynth& s, int block, float sr, int depth,
         const bool bySequencer = chords % 2 == 1;
         const int up = chords % 5, offset = (chords * 7) % block, notes = notesAChord ? notesAChord : 8;
         if (at == 0) {
-            if (chords % 8 == 0) s.setDial(0, 0, ((chords % 16 == 0 ? kDearestEngine : chords / 8 % aloop::SurgeSynth::kEngines) + 0.5f) / aloop::SurgeSynth::kEngines);
+            if (chords % 8 == 0) chooseEngine(s, chords % 16 == 0 ? kDearestEngine : chords / 8 % aloop::SurgeSynth::kEngines);
             for (int k = 0; k < notes; k++) bySequencer ? s.scheduleNoteOn(offset, kChord[k] + up, 100) : s.noteOn(kChord[k] + up, 100);
         }
         if (at == kHeldBlocks) {
@@ -233,6 +248,7 @@ int main(int argc, char** argv) {
     }
     g_buf.assign((size_t)block, 0.0f);
     s.setInlineProbe(false);
+    s.recallPatch(aloop::synthpatch::Patch::stateOf({ "", "", {}, 0 }));
     if (argc > 9 && atoi(argv[6]) == -3) {
         s.setEngaged(true);
         return worstPlayingRun(s, block, sr, atoi(argv[5]), atoi(argv[7]), atoi(argv[8]), atoi(argv[9]), argc > 10 ? atoi(argv[10]) : 8, argc <= 11 || atoi(argv[11]) != 0);
@@ -253,7 +269,7 @@ int main(int argc, char** argv) {
     for (int e = 0; e <= aloop::SurgeSynth::kEngines; e++) {
         const bool everyPartSounds = e == aloop::SurgeSynth::kEngines;
         if (everyPartSounds) turnEveryPartUp(s);
-        s.setDial(0, 0, ((everyPartSounds ? kDearestEngine : e) + 0.5f) / aloop::SurgeSynth::kEngines);
+        chooseEngine(s, everyPartSounds ? kDearestEngine : e);
         render(s, block, blocksPerSec / 4);
         for (int v = 0; v < voices && v < 8; v++) s.noteOn(chord[v], 100);
         render(s, block, blocksPerSec / 10);
@@ -270,7 +286,8 @@ int main(int argc, char** argv) {
         if (!r.finite || r.rms < 1e-4 || allocs != 0) failures++;
         if (r.nsPerBlock > worstNs) worstNs = r.nsPerBlock;
     }
-    s.soundAsItCame();
+    costsUpToHereAreASegment();
+    s.recallPatch(aloop::synthpatch::Patch::stateOf({ "", "", {}, 0 }));
     for (int l = 0; l < aloop::SurgeSynth::kLayers; l++) {
         for (int d = 0; d < aloop::SurgeSynth::kDials; d++) {
             for (int v = 0; v < voices && v < 4; v++) s.noteOn(chord[v], 100);
@@ -284,11 +301,11 @@ int main(int argc, char** argv) {
                 if (r.peak > peak) peak = r.peak;
             }
             long allocs = (long)(aloop::rtarena::fallbacks() - f0);
-            s.setDial(l, d, aloop::SurgeSynth::defaultDial(l, d));
+            s.setDial(l, d, s.knobBase(l, d));
             for (int v = 0; v < voices && v < 4; v++) s.noteOff(chord[v]);
             render(s, block, blocksPerSec);
             printf("dial %s%d %-13s sweep peak %.3f finite %d allocs %ld\n", l ? "B" : "A", d + 1,
-                   aloop::SurgeSynth::dialName(l, d), peak, finite ? 1 : 0, allocs);
+                   s.knobName(l, d), peak, finite ? 1 : 0, allocs);
             if (!finite || allocs != 0) failures++;
         }
     }

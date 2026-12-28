@@ -18,6 +18,7 @@ namespace {
 
 constexpr const char* kUnfinishedPrefix = ".saving-";
 constexpr int kWriterNice = 10;
+constexpr long kHighestOrder = 1000000000L;
 
 bool makeFolder(const std::string& path) { return mkdir(path.c_str(), 0755) == 0 || errno == EEXIST; }
 
@@ -98,6 +99,8 @@ std::string soundJson(const SamplerSound& s) {
 }
 
 float numberIn(const JsonValue& v, float fallback, float lo, float hi) { return std::clamp((float)v.number(fallback), lo, hi); }
+
+long wholeIn(const JsonValue& v, long fallback, long lo, long hi) { return (long)std::clamp(v.number((double)fallback), (double)lo, (double)hi); }
 
 SamplerSound soundFrom(const JsonValue& v, const Sampler::Envelopes& usual) {
     SamplerSound s;
@@ -220,7 +223,8 @@ std::vector<SavedPerformance> listPerformances(const std::string& mountPoint) {
         std::string text;
         JsonValue manifest;
         if (!readTextFile(root + "/" + name + "/performance.json", text) || !JsonValue::parse(text, manifest)) continue;
-        saved.push_back(SavedPerformance{ root + "/" + name, (long)manifest["order"].number(), (int)manifest["button"].number(-1) });
+        saved.push_back(SavedPerformance{ root + "/" + name, wholeIn(manifest["order"], 0, 0, kHighestOrder),
+                                          (int)wholeIn(manifest["button"], -1, -1, kPerformanceButtons) });
     }
     std::sort(saved.begin(), saved.end(), [](const SavedPerformance& a, const SavedPerformance& b) {
         return a.order != b.order ? a.order > b.order : a.folder > b.folder;
@@ -320,7 +324,7 @@ std::string residentKitName(int kit) {
 
 const Sampler::Bank* PerformanceStore::shelfKit(ShelfPlace p) const {
     const int k = residentKitOf(p);
-    return k >= 0 && (kitsReady() >> k & 1u) ? &m_residentKits[k] : nullptr;
+    return k >= 0 && k < kResidentKits && (kitsReady() >> k & 1u) ? &m_residentKits[k] : nullptr;
 }
 
 bool PerformanceStore::readResidentKit(const std::string& root, int k) {
@@ -329,6 +333,12 @@ bool PerformanceStore::readResidentKit(const std::string& root, int k) {
         m_residentKits[k].clear();
         fprintf(stderr, "[kits] %s could not be read at %d Hz; its place stays empty\n", folder.c_str(), m_sampleRate);
         return false;
+    }
+    std::string kitText;
+    JsonValue kit;
+    if (readTextFile(folder + "/kit.json", kitText) && JsonValue::parse(kitText, kit) && legacyClapSlot(kit)) {
+        m_residentKits[k].drum[kLegacyClapDrum].clear();
+        fprintf(stderr, "[kits] %s pad %d held a clap; it is left empty\n", folder.c_str(), kLegacyClapDrum);
     }
     m_kitDigests[k] = bankDigest(m_residentKits[k]);
     if (k < kFactoryKits) {
@@ -339,6 +349,22 @@ bool PerformanceStore::readResidentKit(const std::string& root, int k) {
     return true;
 }
 
+void PerformanceStore::pruneStaleFactoryCopies() {
+    const uint32_t ready = m_kitsReady.load(std::memory_order_acquire);
+    if (!ready || m_kitFolders.empty() || !driveMounted()) return;
+    std::vector<std::string> expected;
+    for (int k = 0; k < kResidentKits; k++)
+        if ((ready >> k & 1u) && m_kitDigests[k].size() >= kFactoryCopyDigestChars)
+            expected.push_back(residentKitName(k) + "-" + m_kitDigests[k].substr(0, kFactoryCopyDigestChars));
+    const std::string copies = performancesRoot() + "/" + kFactoryCopiesFolder;
+    for (const std::string& name : folderNames(copies)) {
+        if (!plainFileName(name)) continue;
+        bool keep = false;
+        for (const std::string& each : expected) if (name == each) keep = true;
+        if (!keep) removeTree(copies + "/" + name);
+    }
+}
+
 void PerformanceStore::readKits(const std::string& root) {
     for (int k = 0; k < kFactoryKits; k++) readResidentKit(root, k);
     for (int number = kFirstKitNumber; kitOfNumber(number).there(); number++) {
@@ -347,6 +373,7 @@ void PerformanceStore::readKits(const std::string& root) {
         const bool shipped = access((root + "/" + residentKitName(k) + "/kit.json").c_str(), F_OK) == 0;
         if (shipped && readResidentKit(root, k)) soundShelf().offerKit(p);
     }
+    pruneStaleFactoryCopies();
 }
 
 void PerformanceStore::captureBlock(const LoopEngine& loops, const Sampler* sampler, double masterPhase, int frames) {
@@ -554,7 +581,7 @@ void PerformanceStore::releaseAdopted() {
 }
 
 bool PerformanceStore::readTake(const std::string& folder, const JsonValue& entry) {
-    const int lp = (int)entry["looper"].number(-1);
+    const int lp = (int)wholeIn(entry["looper"], -1, -1, LoopEngine::kLoopers);
     const std::string& name = entry["take"].str;
     const double length = entry["length"].number();
     if (lp < 0 || lp >= LoopEngine::kLoopers || !plainFileName(name) || !(length >= 1.0 && length <= (double)LoopEngine::kMaxLen)) return false;
@@ -608,20 +635,25 @@ bool PerformanceStore::readBank(const std::string& folder, Sampler::Bank& bank, 
     if (kit["factory"].kind != JsonValue::Kind::String) return readKit(folder, m_sampleRate, bank, sound, &clips, m_coded);
     const int k = residentKitNamed(kit["factory"].str);
     const std::string& digest = kit["sha256"].str;
-    if (k < 0 || digest.size() != 64) return false;
+    const bool hex = digest.size() == 64 && std::all_of(digest.begin(), digest.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
+    if (k < 0 || !hex) return false;
     sound = soundFrom(kit["sound"], sound.envelopes);
-    if ((m_kitsReady.load(std::memory_order_acquire) >> k & 1u) && m_kitDigests[k] == digest) {
+    if ((m_kitsReady.load(std::memory_order_acquire) >> k & 1u)) {
+        if (m_kitDigests[k] != digest) removeTree(factoryCopyFolder(k, digest));
         bank.shareFrom(m_residentKits[k]);
         return true;
     }
-    SamplerSound copySound = sound;
-    if (readKit(factoryCopyFolder(k, digest), m_sampleRate, bank, copySound, nullptr, m_coded) && bankDigest(bank) == digest) return true;
+    if (m_kitFolders.empty()) {
+        SamplerSound copySound = sound;
+        if (readKit(factoryCopyFolder(k, digest), m_sampleRate, bank, copySound, nullptr, m_coded) && bankDigest(bank) == digest) return true;
+    }
     bank.clear();
     fprintf(stderr, "[performance] factory kit %s %s is neither resident nor kept on the drive\n", residentKitName(k).c_str(), digest.c_str());
     return false;
 }
 
 bool PerformanceStore::readPerformance(const std::string& folder) {
+    pruneStaleFactoryCopies();
     m_snapshot->clear();
     PerformanceControls& c = m_snapshot->controls;
     c = PerformanceControls{};
@@ -630,7 +662,7 @@ bool PerformanceStore::readPerformance(const std::string& folder) {
     std::string text;
     JsonValue manifest;
     if (!readTextFile(folder + "/performance.json", text) || !JsonValue::parse(text, manifest)) return false;
-    if ((int)manifest["sample_rate"].number() != m_sampleRate) return false;
+    if (manifest["sample_rate"].number() != (double)m_sampleRate) return false;
     c.bpm = std::clamp(manifest["tempo_bpm"].number(), 0.0, 999.0);
     c.beats = std::clamp(manifest["beats"].number(), 0.0, 128.0);
     c.masterLen = (long)std::clamp(manifest["master_length"].number(), 0.0, (double)LoopEngine::kMaxLen);
@@ -645,7 +677,7 @@ bool PerformanceStore::readPerformance(const std::string& folder) {
     if (!readBank(folder + "/sampler/current", m_snapshot->live, c.sound, clips)
         || !readPattern(folder + "/sampler/current", PerformanceControls::kCurrentPattern)) return false;
     for (const JsonValue& entry : manifest["buttons"].items) {
-        const int b = (int)entry["button"].number(-1);
+        const int b = (int)wholeIn(entry["button"], -1, -1, kPerformanceButtons);
         if (b < 0 || b >= kPerformanceButtons) return false;
         ButtonContent& content = c.button[b];
         const std::string slot = folder + "/sampler/" + numbered("slot-%02d", b);

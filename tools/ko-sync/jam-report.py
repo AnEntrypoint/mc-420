@@ -192,6 +192,7 @@ def tenths(v):
     parts = {}
     for m, x in v:
         parts.setdefault(int(m // 5), []).append(x)
+    parts = {k: p for k, p in parts.items() if len(p) >= 3} or parts
     return {'median_per_5_min': [round(median(p), 2) for _, p in sorted(parts.items())], 'max': round(max(x for _, x in v), 2), 'n': len(v)}
 
 
@@ -235,7 +236,7 @@ res = {
     'minutes': round(minute(polls[-1]['t']), 1), 'actions': len(acts), 'first_loops': len(epochs),
     'slips': len(slips), 'takes_ended_in_a_punch': punched_takes, 'first_slip': slips[0] if slips else None, 'slips_without_shuffle': sum(s['shuffle'] == 0 for s in slips), 'slip_examples': slips[:12],
     'punches_around_stop': len(around_stop), 'punch_not_as_at_stop': wrong_punch,
-    'first_loops_measured': len(press_errors), 'first_loop_off_press_ms': [p for p in press_errors if abs(p[1]) > 1.5],
+    'first_loops_measured': len(press_errors), 'first_loop_off_press_ms': [p for p in press_errors if abs(p[1]) > 0.5],
     'ko_worst_ms_per_minute': ko_minute, 'ko_align_beats': [round(a, 3) for _, m, a in ko if a is not None][:20],
     'ko_starts': len(starts), 'ko_starts_before_a_loop': early_starts,
     'live_latency_ms': tenths(live), 'sampler_note_ms': tenths(sampled), 'readings_over_8_ms': late_readings,

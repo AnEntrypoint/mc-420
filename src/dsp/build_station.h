@@ -182,7 +182,11 @@ public:
         m_pole = blockRampPole(sampleRate, blockSize, 0.005f);
         m_loudnessPole = blockRampPole(sampleRate, blockSize, 0.15f);
         m_shelfPole = 1.0f - std::exp(-6.2831853f * 900.0f / (float)sampleRate);
+        m_amount.follow(0.0f, 0.0f);
+        m_tone.follow(0.0f, 0.0f);
     }
+
+    bool silent() const { return m_amount.silent(); }
 
     void process(float drive, float tone, float* x, int n) {
         m_amount.follow(clamp01(drive), m_pole);
@@ -370,6 +374,7 @@ public:
         const int block = std::min(kStationSpan, blockSize > 0 ? blockSize : kStationSpan);
         m_pole = blockRampPole(sampleRate, block, 0.005f);
         m_drive.init(sampleRate, block);
+        for (BlockRamp* ramp : { &m_noise, &m_gate, &m_pump, &m_send }) ramp->follow(0.0f, 0.0f);
         m_roll.init(sampleRate, block);
         m_reverb.init(sampleRate);
     }
@@ -381,19 +386,19 @@ public:
         m_span.nextStart = nextStart01;
     }
 
-    bool atRest() const {
-        return m_cells[kBuildReverb] == 0.0f && m_cells[kBuildRoll] < kBuildRollOffBelow && m_cells[kBuildDrive] == 0.0f
-            && m_cells[kBuildGate] == 0.0f && m_cells[kBuildPump] == 0.0f && m_cells[kBuildNoise] == 0.0f;
+    [[gnu::always_inline]] bool atRest() const {
+        return m_cells.allZero(kBuildReverb, kBuildDrive, kBuildGate, kBuildPump, kBuildNoise)
+            && m_cells[kBuildRoll] < kBuildRollOffBelow;
     }
 
     bool active() const { return !atRest() || !m_settled; }
 
     void process(float* x, int n) {
-        if (active()) run(x, n);
+        if (active()) render(x, n);
     }
 
 private:
-    [[gnu::noinline]] void run(float* x, int n) {
+    [[gnu::noinline]] void render(float* x, int n) {
         const double advance = m_span.advance();
         for (int done = 0; done < n; done += kStationSpan) {
             const int span = std::min(kStationSpan, n - done);
@@ -412,8 +417,8 @@ private:
         gate(sliceBeats, bar01 * 4.0, barStep01 * 4.0, x, n);
         pump(bar01 * 4.0, barStep01 * 4.0, x, n);
         wash(x, n);
-        m_settled = atRest() && m_roll.idle() && m_noise.silent() && m_gate.silent() && m_pump.silent()
-                 && m_send.silent() && !m_reverb.ringing();
+        m_settled = atRest() && m_roll.idle() && m_drive.silent() && m_noise.silent() && m_gate.silent()
+                 && m_pump.silent() && m_send.silent() && !m_reverb.ringing();
     }
 
     void addNoise(float* x, int n) {

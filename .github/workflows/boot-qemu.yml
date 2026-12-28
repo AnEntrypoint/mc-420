@@ -26,10 +26,6 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: boot-qemu-${{ github.event_name }}-${{ github.event.workflow_run.head_branch || github.ref_name }}-${{ inputs.image_run_id || inputs.release_asset_tag }}-${{ inputs.image_artifact_name }}-${{ inputs.require_prebuilt_root }}
-  cancel-in-progress: true
-
 jobs:
   pi3:
     name: Pi 3 image boots in QEMU raspi3b
@@ -40,6 +36,9 @@ jobs:
           && github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 24
+    concurrency:
+      group: boot-qemu-${{ github.event_name }}-${{ github.event.workflow_run.head_branch || github.ref_name }}-${{ inputs.image_run_id || inputs.release_asset_tag }}-${{ inputs.image_artifact_name }}-${{ inputs.require_prebuilt_root }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
         with:

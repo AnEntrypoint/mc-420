@@ -12,7 +12,7 @@ function showApproval(body, stops) {
   stops.push(on('approve', ({ notes, seconds }) => {
     const left = el('span', {}, String(seconds)), timer = setInterval(() => { left.textContent = String(Math.max(0, +left.textContent - 1)); }, 1000);
     stops.push(() => clearInterval(timer));
-    body.replaceChildren(el('p.approve', {}, 'Press the pad that blinks green'), el('p', {}, 'It is at the bottom right of the pad grid. On a keyboard without pads, play these three keys in order:'),
+    body.replaceChildren(el('p.approve', {}, 'Hold the pad that blinks green, then let go'), el('p', {}, 'Hold it alone for three seconds, until it stops blinking. It is at the bottom right of the pad grid. On a keyboard without pads, hold these three keys together for three seconds:'),
       el('p.approve-notes', {}, notes.map((n) => el('span', {}, pitchName(n)))), el('p.hint', {}, left, ' seconds left'));
   }));
 }

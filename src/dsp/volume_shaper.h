@@ -64,6 +64,7 @@ public:
             m_leaves = m_last;
             m_left = kJumpFrames;
         }
+        m_curve = gain[n - 1];
         for (int i = 0; i < n && m_left > 0; i++, m_left--) gain[i] += (m_leaves - gain[i]) * volume_shapes::eased((float)m_left / (float)kJumpFrames);
         m_last = gain[n - 1];
         m_fresh = false;
@@ -124,10 +125,11 @@ private:
         for (int i = 0; i < n;) {
             const double at = first + pointsPerFrame * (double)i;
             standAt(std::floor(at), span, framesPerPoint);
-            if (i == 0 && goesOn && m_elsewhere) goOnFrom(m_last, (float)(at - m_index), (float)std::fabs(pointsPerFrame), span);
+            if (i == 0 && goesOn && m_elsewhere) goOnFrom(m_curve, (float)(at - m_index), (float)std::fabs(pointsPerFrame), span);
             int end = n;
-            if (pointsPerFrame > 0.0) end = std::min(n, i + std::max(1, (int)std::ceil((m_index + 1.0 - at) / pointsPerFrame)));
-            else if (pointsPerFrame < 0.0) end = std::min(n, i + 1 + (int)((m_index - at) / pointsPerFrame));
+            const double left = pointsPerFrame > 0.0 ? std::ceil((m_index + 1.0 - at) / pointsPerFrame)
+                : pointsPerFrame < 0.0 ? 1.0 + std::trunc((m_index - at) / pointsPerFrame) : (double)n;
+            if (left < (double)(n - i)) end = i + std::max(1, (int)left);
             const float slope = m_next - m_here, start = m_here + slope * (float)(at - m_index), step = slope * (float)pointsPerFrame;
             for (int k = i; k < end; k++) gain[k] = start + step * (float)(k - i);
             i = end;
@@ -156,6 +158,7 @@ private:
     float m_here = 1.0f;
     float m_next = 1.0f;
     float m_last = 1.0f;
+    float m_curve = 1.0f;
     float m_leaves = 1.0f;
     int m_left = 0;
     bool m_elsewhere = false;

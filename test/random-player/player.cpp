@@ -61,7 +61,7 @@ void plant(Fault fault, Instrument& m, bool& done) {
 
 bool reaches(Fault fault, const Touch& t) {
     if (fault == Fault::LostRelease && lifts(t.message) && t.message.d1 == kApcBtnHalfSpeed) return false;
-    if (fault == Fault::DeafPad && t.atMicros > 3200000 && t.message.channel == kApcPadChannel && t.message.d1 == kApcLooperNote(0)) return false;
+    if (fault == Fault::DeafPad && t.atMicros > 3200000 && heardAs(t.message).channel == kApcPadChannel && t.message.d1 == kApcLooperNote(0)) return false;
     return true;
 }
 
@@ -317,6 +317,7 @@ int proves() {
 }
 
 int main(int argc, char** argv) {
+    ::setenv("ALOOP_RUN_DIR", "/dev/null/aloop", 1);
     const std::string what = argc > 1 ? argv[1] : "";
     if (what == "prove") return proves();
     if (what == "cases" && argc > 2) return replays(argv[2]);

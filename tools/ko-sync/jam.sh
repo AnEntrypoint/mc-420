@@ -23,7 +23,7 @@ for _ in $(seq 1 50); do
   PID=$(pgrep -xf "${KO_ALOOP_PROCESS:-$ALOOP} --config $OUT/aloop.conf") && break
 done
 [ -n "$PID" ] || { echo "aloop did not start"; exit 1; }
-python3 "$HERE/jam.py" "$OUT" $((4445 + OFFSET)) "$SECS" "$SEED" "$PID"
+python3 "$HERE/${KO_PLAYER:-jam.py}" "$OUT" $((4445 + OFFSET)) "$SECS" "$SEED" "$PID"
 PLAYED=$?
 if [ "${KO_VIRTUAL:-}" != 1 ] || [ "$PLAYED" != 0 ]; then
   kill -INT "$PID"

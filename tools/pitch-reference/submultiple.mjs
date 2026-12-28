@@ -105,7 +105,7 @@ const clearing = peaks.filter((p) => db(p[1]) >= db(refPeakMag) - margin && db(p
 console.log("file " + path.basename(file) + " rate " + rate + " ch " + channels + " seconds " + (n / rate).toFixed(2));
 console.log("global peak " + gPeakHz.toFixed(2) + " Hz  " + db(gPeakMag).toFixed(1) + " dB");
 console.log("given peak  " + refPeakHz.toFixed(2) + " Hz  " + db(refPeakMag).toFixed(1) + " dB");
-console.log("band floor  " + db(floorMag).toFixed(1) + " dB  (median of " + lo + "-" + hi + " Hz)");
+console.log("band floor  " + db(floorMag).toFixed(1) + " dB  (median Goertzel magnitude over " + lo + "-" + hi + " Hz, margin " + margin + " dB)");
 console.log("band peaks: " + (peaks.length === 0 ? "none" : ""));
 for (const [hz, m] of peaks) {
   const relPeak = db(m) - db(refPeakMag);
