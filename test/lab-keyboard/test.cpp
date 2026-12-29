@@ -139,7 +139,7 @@ void itIsALinkLikeAnyOther(const std::string& dir) {
     while (at + 2 <= got.size()) {
         const size_t n = (size_t)(uint8_t)got[at] << 8 | (uint8_t)got[at + 1];
         whole = whole && n >= 5 && n <= 244 && at + 2 + n <= got.size() && ((uint8_t)got[at + 2] & 0x80);
-        for (size_t k = at + 2; k < at + 2 + n && k < got.size(); k++) messages += (uint8_t)got[k] == 0xB0;
+        for (size_t k = at + 2; k + 1 < at + 2 + n && k + 1 < got.size(); k++) messages += (uint8_t)got[k] == 0xB0 && got[k + 1] == 1;
         at += 2 + n;
         packets++;
     }
