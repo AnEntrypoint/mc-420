@@ -171,6 +171,7 @@ private:
         const std::string pad = "loop " + std::to_string(lp + 1);
         const bool sameTake = seen.settled && serial == seen.serial && (settled || state == LoopEngine::TakeState::Settling);
         if (sameTake && length != seen.length) say(Rule::KeepsItsLength, pad + " went from " + std::to_string(seen.length) + " to " + std::to_string(length) + " samples");
+        if (settled && !sameTake && !seen.away) seen.step = kUnknownStep;
         if (settled && sameTake) {
             const double step = std::fmod(place - seen.place + 2.0 * length, length);
             const bool sameClock = m.speed == m_speedBefore && m.masterLength == m_masterBefore && m.masterLength > 0.0f;
@@ -203,7 +204,7 @@ private:
 
     void followWhileAway(LoopSeen& seen, bool settled, LoopEngine::TakeState state, double place, double length, const std::string& pad) {
         const bool sameClock = m.speed == m_speedBefore && m.masterLength == m_masterBefore && m.masterLength > 0.0f;
-        if (seen.settled && state == LoopEngine::TakeState::Empty) {
+        if (seen.settled && seen.step != kUnknownStep && state == LoopEngine::TakeState::Empty) {
             seen.away = true;
             seen.placeAway = seen.place;
             seen.lengthAway = seen.length;

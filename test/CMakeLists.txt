@@ -770,7 +770,7 @@ fi
     aloop_cxx(play_mode_at_${percent} "${other_times} test/play-mode/test.cpp")
     aloop_check("test/play-mode takes its press times from the code: every hold and tap at ${percent} %" "\"$<TARGET_FILE:play_mode_at_${percent}>\"")
   endforeach()
-  set(random_player "-std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/random-player/player.cpp src/dsp/loop_engine.cpp ${whole_grid}")
+  set(random_player "-std=c++17 -O2 -g -rdynamic -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/random-player/player.cpp src/dsp/loop_engine.cpp ${whole_grid}")
   aloop_cxx(random_player "${random_player}")
   aloop_cxx(random_player_sanitized "${random_player} -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all")
   aloop_check("The random player finds each planted fault by its own rule and shrinks it" "\"$<TARGET_FILE:random_player>\" prove")

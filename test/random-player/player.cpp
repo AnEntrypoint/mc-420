@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <dirent.h>
+#include <execinfo.h>
 #include <functional>
 #include <set>
 #include <sys/wait.h>
@@ -17,6 +18,18 @@
 namespace {
 constexpr int64_t kListensOnMicros = 3000000;
 unsigned runMayTakeSeconds = 240;
+volatile long long soundReachedMicros = 0;
+volatile long long messagesPlayed = 0;
+
+void sayWhereItStood(int) {
+    char line[96];
+    const int length = std::snprintf(line, sizeof line, "a run hung at %lld us of sound after %lld messages:\n", soundReachedMicros, messagesPlayed);
+    [[maybe_unused]] const ssize_t told = ::write(STDOUT_FILENO, line, (size_t)length);
+    void* frames[48];
+    ::backtrace_symbols_fd(frames, ::backtrace(frames, 48), STDOUT_FILENO);
+    std::signal(SIGALRM, SIG_DFL);
+    std::raise(SIGALRM);
+}
 
 enum class Fault { None, Crash, Hang, NotTheSame, BrokenSound, LoopSlips, LoopGrows, LoopRewritten, EngineForgets, LostRelease, LightStays, UndoForgets, DeafPad, SavesUnasked, TakeRunsOn };
 constexpr std::pair<Fault, Rule> kPlanted[] = {
@@ -80,6 +93,8 @@ Verdict performed(const Session& session, Fault fault) {
             judge.afterTouch();
         }
         m.playBlock();
+        soundReachedMicros = m.micros() - kPowerOnMicros;
+        messagesPlayed = (long long)next;
         plant(fault, m, done);
         judge.afterBlock();
     }
@@ -96,6 +111,7 @@ Verdict apart(const Session& session, Fault fault) {
     const pid_t child = ::fork();
     if (child == 0) {
         ::close(ends[0]);
+        std::signal(SIGALRM, sayWhereItStood);
         ::alarm(runMayTakeSeconds);
         if (!std::getenv("SHOW_WHAT_ALOOP_SAYS") && !std::freopen("/dev/null", "w", stderr)) std::_Exit(3);
         const Verdict v = performed(session, fault);
