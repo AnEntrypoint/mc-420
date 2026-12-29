@@ -868,7 +868,7 @@ async function smkLink(step) {
   const tokenFile = path.join(step.out, 'token');
   step.onEnd(async () => {
     fs.rmSync(tokenFile, { force: true });
-    await step.ask('lab_door', ['shut']);
+    await step.run.shell.ask('lab_door', ['shut']);
   });
   await step.ask('lab_door', ['open']);
   fs.writeFileSync(tokenFile, String(await step.run.shell.token()), { mode: 0o600 });

@@ -33,7 +33,7 @@ const TOUCH_AT = 0.88, FAR_FROM = 0.42, FAR_TO = 0.82, LET_GO_AT = 1.86;
 const HAND_MOVES_EVERY_MS = 60;
 const PLUCK_KEEPS = 0.4;
 const LEVEL_DIAL = 0;
-const LOOP_STANDS_AT = 60;
+const LOOP_STANDS_AT = 52;
 const DIALS = {
   FILTER: { dial: 1, rest: 64, far: 0, moves: true },
   DELAY: { dial: 2, rest: 0, far: 100 },
@@ -55,7 +55,9 @@ const DIALS = {
   let period = LONG_MS;
   let origin = 0;
   const now = () => performance.timeOrigin + performance.now();
+  let loudest = 0;
   const until = async (at) => {
+    loudest = Math.max(loudest, (rig.latest.audio_peak && rig.latest.audio_peak.master) || 0);
     if (rig.latest.audio_peak && rig.latest.audio_peak.master >= LOUDEST_MASTER) throw new Error('the output reached ' + rig.latest.audio_peak.master);
     await sleep(Math.max(0, at - now()));
   };
@@ -86,6 +88,7 @@ const DIALS = {
     plan.loops.push({ loop, lengthMs: period, notes });
   };
   const listen = async (name, extra = {}, passes = LISTEN_PASSES) => {
+    console.log('loudest master so far', loudest.toFixed(3));
     await until(nextPass(0, 200));
     const from = now();
     await until(from + passes * period + 300);

@@ -163,6 +163,7 @@ sh test/portal/link-lost.sh "$PORTAL_DIR"
   aloop_check("The ticker join stops its supplicant when the AP goes, the time runs out or it is told to" "sh test/ticker-join/run.sh")
   aloop_check("A rig script puts its loops, notes, inputs and synth back when it ends, throws or is killed, and stops at a real press" "node test/borrowed-rig/test.cjs")
   aloop_check("The bench asks only a wired port without a link for its link, so a sleeping host NIC sees the Pi come back" "node test/pi-bench/keep-port-awake.cjs")
+  aloop_check("The bench reaches a port on the MC-420 through a command there, since its SSH server forwards nothing" "node test/pi-bench/tunnel.cjs")
   aloop_check("The parts the Pi bench runs on the board put the service, Wi-Fi and the sound card back, also when cut short" "sh test/pi-bench/remote.sh")
   aloop_check("The Pi bench passes every step on a simulated MC-420, leaves it as it was and prints no token" "node test/pi-bench/test.cjs whole" TIMEOUT 900)
   aloop_check("The Pi bench stops when somebody plays, cuts a hanging step, leaves other loops alone and refuses a loud input" "node test/pi-bench/test.cjs played,hanging,newImage,othersLoops,loudInput,tooLoud" TIMEOUT 900)

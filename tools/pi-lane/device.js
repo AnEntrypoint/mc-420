@@ -51,9 +51,11 @@ class SshDevice {
       socket.on('error', () => {});
       socket.on('close', () => open.delete(socket));
       socket.setNoDelay(true);
-      this.client.forwardOut('127.0.0.1', 0, '127.0.0.1', port, (err, stream) => {
+      this.client.exec('nc 127.0.0.1 ' + Number(port), (err, stream) => {
         if (err) return socket.destroy();
         stream.on('error', () => socket.destroy());
+        stream.stderr.resume();
+        socket.on('close', () => stream.close());
         socket.pipe(stream).pipe(socket);
       });
     });
