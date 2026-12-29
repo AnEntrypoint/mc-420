@@ -17,7 +17,11 @@
 
 namespace {
 constexpr int64_t kListensOnMicros = 3000000;
+#ifdef __SANITIZE_ADDRESS__
+unsigned runMayTakeSeconds = 1200;
+#else
 unsigned runMayTakeSeconds = 240;
+#endif
 volatile long long soundReachedMicros = 0;
 volatile long long messagesPlayed = 0;
 
@@ -314,8 +318,9 @@ int proves() {
     wrong += clean.rule != Rule::None;
     std::printf("%s the set makes its loops: %d\n", clean.loopsMade >= 2 ? "PASS" : "FAIL", clean.loopsMade);
     wrong += clean.loopsMade < 2;
+    const unsigned usualRunSeconds = runMayTakeSeconds;
     for (const auto& [fault, rule] : kPlanted) {
-        runMayTakeSeconds = fault == Fault::Hang ? 5 : 240;
+        runMayTakeSeconds = fault == Fault::Hang ? 5 : usualRunSeconds;
         const Verdict v = judged(fault == Fault::TakeRunsOn ? aTakeLeftRunning() : s, fault);
         std::printf("%s planted for %s: %s %s\n", v.rule == rule ? "PASS" : "FAIL", kRuleNames[(int)rule], kRuleNames[(int)v.rule], v.what.c_str());
         wrong += v.rule != rule;
