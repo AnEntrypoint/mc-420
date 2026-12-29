@@ -226,6 +226,7 @@ public:
 
     bool parted() const { return mgmtFd_ < 0 || (!anyLink() && !commandInFlight_ && commandCount_ == 0); }
 
+    bool isLabLink(int link) const { return links_[(size_t)link].lab != nullptr; }
     size_t waitingToSend(int link) const { return links_[(size_t)link].outbox.waiting(); }
     int64_t linkIntervalUs(int link) const { return bleIntervalUs(links_[(size_t)link].intervalUnits); }
 

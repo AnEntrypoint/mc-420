@@ -514,6 +514,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         KeyboardLink linkToKeyboard;
         LoneTap shiftTap;
         bool lightsAreOurs = false;
+        bool fromTheLab = false;
     };
     auto finishesARecording = [&grid](const ControllerSurface& logic, const MidiMsg& pad) {
         ControllerSurface asked = logic;
@@ -1032,6 +1033,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         [&](int link, const char* name) {
             BleSurface& b = bleSurfaces[(size_t)link];
             b.profile = &bleProfileFor(name);
+            b.fromTheLab = ble.isLabLink(link);
             b.taughtAs = bleTaughtName(*b.profile, name);
             b.logic = std::make_unique<ControllerSurface>(*b.profile);
             b.guard = std::make_unique<OwnSequencerGuard>(*b.profile);
@@ -1049,30 +1051,37 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         [&](int link, const uint8_t* bytes, uint8_t size, int64_t pressUs) {
             BleSurface& b = bleSurfaces[(size_t)link];
             if (!b.logic) return;
-            grid.pressesComeByRadio(true);
-            struct ByWireAgain { ApcGrid& grid; ~ByWireAgain() { grid.pressesComeByRadio(false); } } byWireAgain{ grid };
-            if (bytes[0] == 0xF0) {
-                if (KeyboardLink::isOurs(bytes, size)) {
-                    takeLinkMessage(b, bytes, size);
-                    linkedKeyboardsWakeAt = 0;
+            auto take = [&] {
+                grid.pressesComeByRadio(true);
+                struct ByWireAgain { ApcGrid& grid; ~ByWireAgain() { grid.pressesComeByRadio(false); } } byWireAgain{ grid };
+                if (bytes[0] == 0xF0) {
+                    if (KeyboardLink::isOurs(bytes, size)) {
+                        takeLinkMessage(b, bytes, size);
+                        linkedKeyboardsWakeAt = 0;
+                    }
+                    return;
                 }
-                return;
-            }
-            if (isTempoByte(bytes[0])) { b.guard->tempoByte(bytes[0], pressUs); return; }
-            const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
-            const bool letsGo = isNoteType(raw.type) ? !messagePressed(raw) : raw.type == kControlChange && raw.d1 == kSustainCc && raw.d2 == 0;
-            if (!letsGo && !ControllerSurface::letsEverythingGo(raw) && alsoOnUsb(b.profile)) {
-                MidiMsg playedByUsb[ControllerSurface::kMaxOut];
-                if (b.guard->wouldTake(raw, pressUs) && raw.type == kControlChange) b.logic->map(raw, playedByUsb);
-                return;
-            }
-            takeGuarded(*b.guard, *b.logic, b.shiftTap, b.taughtAs.c_str(), b.source, raw, pressUs);
+                if (isTempoByte(bytes[0])) { b.guard->tempoByte(bytes[0], pressUs); return; }
+                const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
+                const bool letsGo = isNoteType(raw.type) ? !messagePressed(raw) : raw.type == kControlChange && raw.d1 == kSustainCc && raw.d2 == 0;
+                if (!letsGo && !ControllerSurface::letsEverythingGo(raw) && alsoOnUsb(b.profile)) {
+                    MidiMsg playedByUsb[ControllerSurface::kMaxOut];
+                    if (b.guard->wouldTake(raw, pressUs) && raw.type == kControlChange) b.logic->map(raw, playedByUsb);
+                    return;
+                }
+                takeGuarded(*b.guard, *b.logic, b.shiftTap, b.taughtAs.c_str(), b.source, raw, pressUs);
+            };
+            if (b.fromTheLab) asInjected(take);
+            else take();
         },
         [&](int link) {
             BleSurface& b = bleSurfaces[(size_t)link];
             if (b.logic) lastPageOf[b.profile] = b.logic->page();
             if (b.logic) modesAcrossLinks.leave(*b.profile, *b.guard, monotonicRawMicros());
-            if (b.source != InputEdges::kNoSource) releaseSource(b.source);
+            if (b.source != InputEdges::kNoSource) {
+                if (b.fromTheLab) asInjected([&] { releaseSource(b.source); });
+                else releaseSource(b.source);
+            }
             b = BleSurface{};
         });
     const auto openForPlayersWithoutACable = [&] {
