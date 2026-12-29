@@ -1,6 +1,6 @@
 # Pending validation
 
-- night-2026-12-28 on 0af39567 — OPEN: cable-out left the MC-420 without an Ethernet link (host carrier down from 12:23:22 UTC, no answer since); the same step passed on 112826b7. After a power cycle, pull the cable with a way to read the board that does not need eth0 before calling it the image or the step. service-stop, trip-after, hour, late-blocks and boot did not run.
+- night-2026-12-28 cable-out — cause found 2026-12-29: the lab host's network card slept after the link dropped; the MC-420 was up. Witness open: cable-out passes with the port waker. service-stop, trip-after, hour, late-blocks and boot did not run.
 - image/net-idle.sh (holders of the Wi-Fi driver unloaded first) — witness: test/net-idle. On a Pi with the new image: `lsmod` shows no brcmfmac once `wifi_role` reads off.
 - night-2026-12-28: loop-dials not measured (output 0.3525, limit 0.35); smk-link ended before its first check (the step now notes its last line); ko-start, ko-sync and wifi need the KO plugged in; cycles needs --helpers from the pi-lane-helpers artifact.
 - tools/lab-keyboard/joint.py, reference_keyboard.py, tools/pi-window/night.cjs, bench.cjs (specs/queue/mc-420.md item 68) — witness: a lab night whose smk-link step reads AUTOMATION on and off on MODES and whose line for sound/volume-effects is in docs/proofs/lab/. Not run on a Pi. The step records no planted fault, so the line reads "Played right".

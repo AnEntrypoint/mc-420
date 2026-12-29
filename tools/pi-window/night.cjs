@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+require('./keep-port-awake.cjs').start();
 const { STEPS } = require('./bench-steps.cjs');
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -93,10 +94,10 @@ function allowedWith(restarts, id) {
   return kind === 'board' ? restarts === 'board' : kind === 'aloop' ? restarts !== 'none' : true;
 }
 
-function playOnTheBench(out, commit, restarts) {
+function playOnTheBench(out, commit, restarts, helpers) {
   return async (step, attempt, idleSeconds) => {
     const folder = path.join(out, step + '-' + attempt);
-    const args = [path.join(REPO, 'tools/pi-window/bench.cjs'), '--run', '--out=' + folder, '--only=' + step, '--restarts=' + restarts, '--idle=' + idleSeconds, ...(commit ? ['--commit=' + commit] : [])];
+    const args = [path.join(REPO, 'tools/pi-window/bench.cjs'), '--run', '--out=' + folder, '--only=' + step, '--restarts=' + restarts, '--idle=' + idleSeconds, ...(commit ? ['--commit=' + commit] : []), ...(helpers ? ['--helpers=' + helpers] : [])];
     const ran = spawnSync(process.execPath, args, { stdio: 'inherit' });
     let result = null;
     let build = null;
@@ -112,12 +113,12 @@ function playOnTheBench(out, commit, restarts) {
 
 async function main() {
   const opts = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, ...v] = a.replace(/^--/, '').split('='); return [k, v.join('=') || true]; }));
-  if (!opts.out || fs.existsSync(opts.out)) { console.error('usage: node tools/pi-window/night.cjs --out=<new directory> [--only=ids] [--commit=<sha>] [--restarts=none|aloop|board]'); return 2; }
+  if (!opts.out || fs.existsSync(opts.out)) { console.error('usage: node tools/pi-window/night.cjs --out=<new directory> [--only=ids] [--commit=<sha>] [--restarts=none|aloop|board] [--helpers=<dir>]'); return 2; }
   const out = path.resolve(opts.out);
   fs.mkdirSync(out, { recursive: true });
   const run = 'night-' + new Date().toISOString().slice(0, 10);
   const restarts = opts.restarts || 'board';
-  const play = playOnTheBench(out, opts.commit, restarts);
+  const play = playOnTheBench(out, opts.commit, restarts, opts.helpers);
   const { results, stopped } = await playTheNight({
     steps: (opts.only ? String(opts.only).split(',') : PLAYED).filter((id) => allowedWith(restarts, id)),
     play,

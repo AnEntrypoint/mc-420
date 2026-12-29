@@ -48,10 +48,24 @@ command -v python3 >/dev/null || { echo "python3 needed for the HTTP root server
 mkdir -p "$LOGS"
 LOG_DNS="$LOGS/aloop-dnsmasq.log"
 LOG_HTTP="$LOGS/aloop-http.log"
-NIC_POWER="${ALOOP_SYS_NET:-/sys/class/net}/$IFACE/device/power/control"
+NIC="${ALOOP_SYS_NET:-/sys/class/net}/$IFACE"
+NIC_POWER="$NIC/device/power/control"
+WAKE_PID=""
+
+wake_the_port_while_it_has_no_link() {
+  while :; do
+    [ "$(cat "$NIC/carrier" 2>/dev/null)" = 1 ] || ethtool "$IFACE" >/dev/null 2>&1 || true
+    sleep 3
+  done
+}
+
 if [ -w "$NIC_POWER" ]; then
   echo on > "$NIC_POWER"
   echo "[serve] $IFACE runtime power management off, so a cable plugged in later raises carrier"
+elif command -v ethtool >/dev/null; then
+  wake_the_port_while_it_has_no_link &
+  WAKE_PID=$!
+  echo "[serve] $IFACE is asked for its link every 3 s while it has none, so a sleeping NIC sees the Pi come back"
 fi
 ip link set "$IFACE" up
 ip -4 addr show dev "$IFACE" | grep -q "inet $SERVER/" || ip addr add "$SERVER/24" dev "$IFACE"
@@ -66,7 +80,7 @@ else
   echo "[serve] PROXY DHCP on $IFACE for $NET (another DHCP server must lease the Pi)"
 fi
 
-cleanup() { kill "$HTTP_PID" 2>/dev/null || true; kill "$DNS_PID" 2>/dev/null || true; }
+cleanup() { [ -z "$WAKE_PID" ] || kill "$WAKE_PID" 2>/dev/null || true; kill "$HTTP_PID" 2>/dev/null || true; kill "$DNS_PID" 2>/dev/null || true; }
 trap cleanup INT TERM EXIT
 
 start_http_root_server() {

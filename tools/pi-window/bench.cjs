@@ -6,6 +6,7 @@ const path = require('path');
 const { BorrowedRig, status, loopsInUse, tapStartStop, clockPlayerStill, NOT_STOPPED, INPUT_NOT_QUIET } = require('../audio/borrowed-rig.cjs');
 const lock = require('../pi-lane/lock');
 const { PiShell } = require('./bench-remote.cjs');
+require('./keep-port-awake.cjs').start();
 const { STEPS, NEEDS_THE_USER, LEFT_OUT } = require('./bench-steps.cjs');
 
 const HOLDER = 'mc-420-bench';
