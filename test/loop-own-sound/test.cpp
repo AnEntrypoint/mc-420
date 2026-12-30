@@ -175,6 +175,36 @@ void everyPassOfAPitchedLoopSoundsAlike() {
     }
 }
 
+void aPitchSwitchedOnATimerSoundsAlikeOnEveryPass() {
+    constexpr double kOdd = 194901.0, kNote = 523.25, kUp = 81840.0, kDown = 159840.0;
+    for (const double level : { 0.5, 1.0, 2.0, 4.0, 8.0 }) {
+        const Tone notes = [level](double t) {
+            const double since = std::fmod(t, kOdd / 2) - 31200.0;
+            if (since < 0.0) return 0.0f;
+            return (float)(level * 0.04 * std::min(1.0, since / 480.0) * std::exp(-since / 4000.0)) * (tone(t, kNote) + tone(t, kNote * 1.0047) + 0.3f * tone(t, kNote * 2.996));
+        };
+        Desk d(notes, true, kOdd);
+        double nextTick = 0.0;
+        unsigned seed = 1;
+        const Audio x = d.run((int)(15 * kOdd / kN) + 1, [](double) { return 0.0f; }, [&](int) {
+            if (d.at < nextTick) return;
+            seed = seed * 1103515245u + 12345u;
+            nextTick = d.at + 480.0 + (double)((seed >> 16) % 96u);
+            const double place = std::fmod(d.at, kOdd);
+            d.strip.set(0, LoopValue::Pitch, place > kUp && place < kDown ? 1.0f : 0.5f);
+        });
+        const double start = std::ceil(2 * kOdd / kOdd) * kOdd - std::fmod(d.at - (double)x.size(), kOdd);
+        double least = 1.0e9, most = -1.0e9;
+        for (int pass = 0; pass < 11; pass++) {
+            const size_t from = (size_t)(start + pass * kOdd + kOdd / 2 + 31200.0 + 1920.0);
+            const double heard = db(powerAt(Audio(x.begin() + from, x.begin() + from + 9600), 2 * kNote) + 1.0e-12);
+            least = std::min(least, heard);
+            most = std::max(most, heard);
+        }
+        expect(most - least < 0.3, "a note an octave up by a timer's switch sounds the same on every pass, level " + std::to_string(level) + ", apart by " + std::to_string(most - least) + " dB");
+    }
+}
+
 void filterTakesOneSideAway() {
     for (const float dial : { 0.2f, 0.8f }) {
         Desk d([](double t) { return tone(t, 60) + tone(t, 6000); });
@@ -365,6 +395,7 @@ void halfSpeedAndTheTopOfTheLoop() {
 int main() {
     atRestNothingChanges();
     everyPassOfAPitchedLoopSoundsAlike();
+    aPitchSwitchedOnATimerSoundsAlikeOnEveryPass();
     filterTakesOneSideAway();
     startMovesTheMaterialNotTheClock();
     pitchMovesTheToneOnly();
