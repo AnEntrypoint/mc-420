@@ -1528,6 +1528,7 @@ static void* worker(void*) {
                 }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->heardBySlot(rc.slot);
                 stripAsHeard->copyFrom(loopStrip());
+                const float masterLenBeforeTheCommands = g_params->getBySlot(masterLenSlot);
                 looperDesk.beginBlock(loopEngine, N, looperCommands(), [&](int64_t pressRawMicros) {
                     return ArmLeads::pressedAfterBlock(recordFirstMicros, (double)pressRawMicros + monotonicMinusRawMicros(), g_cfg.sampleRate, N);
                 });
@@ -1542,7 +1543,8 @@ static void* worker(void*) {
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
                 monitorFoldVal = g_params->getBySlot(monitorFoldSlot);
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
-                masterLenVal = g_params->getBySlot(masterLenSlot);
+                const float masterLenAfterThem = g_params->getBySlot(masterLenSlot);
+                masterLenVal = masterLenAfterThem <= 0.0f && masterLenBeforeTheCommands > 0.0f ? masterLenBeforeTheCommands : masterLenAfterThem;
                 std::atomic_thread_fence(std::memory_order_acquire);
                 peerGrid = g_params->getBySlot(masterLooperSlot) < -0.5f;
                 masterLooper = std::clamp((int)g_params->getBySlot(masterLooperSlot), 0, AudioThread::Telemetry::kLoopers - 1);

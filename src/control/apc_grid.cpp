@@ -1767,6 +1767,7 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
     m_stoppedPattern = false;
     forgetUndo(UndoKind::TakeFinished);
     keepClearedSet(ps);
+    pushLooperCommand(LooperCommand::Kind::ClearAll, LooperCommand::kEveryLooper);
     takeLoopBalance(LoopBalance{});
     ps.resetToDefaults();
     m_shuffleMode = 0;
@@ -1777,7 +1778,6 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
     m_play.stopPattern();
     dropLoops(now_ms, ps, audio, false);
     m_thrownTake = {};
-    pushLooperCommand(LooperCommand::Kind::ClearAll, LooperCommand::kEveryLooper);
     m_automation.tellEveryHost();
     for (int lp = 0; lp < kLooperCount; lp++) tellLoopValues(lp, ps);
     m_presets.clearArrangements();
