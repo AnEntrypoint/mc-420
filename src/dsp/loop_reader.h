@@ -18,6 +18,7 @@ public:
     static constexpr int kSpliceFade = 384;
     static constexpr double kReach = 576.0;
     static constexpr double kDecidesEvery = 64.0;
+    static constexpr double kLooksForQuietEvery = 8.0 * kDecidesEvery;
     static constexpr double kLandWithin = 224.0;
     static constexpr double kAttackLasts = 240.0;
     static constexpr double kLeastWay = 144.0;
@@ -73,7 +74,7 @@ public:
         const double pastTheCell = place - std::floor(place / kDecidesEvery) * kDecidesEvery;
         const double cell = place - pastTheCell, drifted = (ratio - 1.0) * pastTheCell;
         const double there = m_now.drift - drifted, ahead = next + pastTheCell;
-        if (m_dueAtTheTop && m_attacks.quiet(cell + shift + there, gather) && m_attacks.quiet(cell + shift + (ratio - 1.0) * cell, gather)) {
+        if (m_dueAtTheTop && std::fmod(cell, kLooksForQuietEvery) == 0.0 && m_attacks.quiet(cell + shift + there, gather) && m_attacks.quiet(cell + shift + (ratio - 1.0) * cell, gather)) {
             m_dueAtTheTop = false;
             return moveTo({ shift, (ratio - 1.0) * cell + drifted, ratio }, kSpliceFade);
         }
