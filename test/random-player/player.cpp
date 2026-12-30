@@ -339,6 +339,7 @@ int proves() {
 
 int main(int argc, char** argv) {
     ::setenv("ALOOP_RUN_DIR", "/dev/null/aloop", 1);
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const std::string what = argc > 1 ? argv[1] : "";
     if (what == "prove") return proves();
     if (what == "cases" && argc > 2) return replays(argv[2]);
