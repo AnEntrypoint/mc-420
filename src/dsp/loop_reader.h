@@ -17,6 +17,7 @@ public:
     static constexpr int kStartFade = 240;
     static constexpr int kSpliceFade = 384;
     static constexpr double kReach = 576.0;
+    static constexpr double kRounding = 1.0e-6;
     static constexpr double kDecidesEvery = 64.0;
     static constexpr double kLooksForQuietEvery = 8.0 * kDecidesEvery;
     static constexpr double kLandWithin = 224.0;
@@ -71,12 +72,12 @@ public:
         }
         const double next = m_attacks.next(), last = m_attacks.last();
         if (next <= kLandWithin) return moveTo({ shift, (1.0 - ratio) * next, ratio }, std::max(kShortestLanding, (int)(next / m_pace)));
-        const double pastTheCell = place - std::floor(place / kDecidesEvery) * kDecidesEvery;
-        const double cell = place - pastTheCell, drifted = (ratio - 1.0) * pastTheCell;
+        const double cell = std::floor(place / kDecidesEvery + kRounding) * kDecidesEvery;
+        const double pastTheCell = place - cell, drifted = (ratio - 1.0) * pastTheCell;
         const double there = m_now.drift - drifted, ahead = next + pastTheCell;
-        if (m_dueAtTheTop && std::fmod(cell, kLooksForQuietEvery) == 0.0 && m_attacks.quiet(cell + shift + there, gather) && m_attacks.quiet(cell + shift + (ratio - 1.0) * cell, gather)) {
+        if (m_dueAtTheTop && std::fmod(cell, kLooksForQuietEvery) == 0.0 && m_attacks.quiet(cell + shift + there, gather) && m_attacks.quiet(cell + shift, gather)) {
             m_dueAtTheTop = false;
-            return moveTo({ shift, (ratio - 1.0) * cell + drifted, ratio }, kSpliceFade);
+            return moveTo({ shift, drifted, ratio }, kSpliceFade);
         }
         const bool runsAhead = ratio > 1.0;
         const double notBeforeTheAttack = (1.0 - ratio) * std::min(ahead, Attacks::kSeesAhead);
@@ -157,11 +158,12 @@ private:
             for (int k = 0; k < m_count; k++) m_ahead[k] -= travelled;
             if (m_count > 0 && m_ahead[0] < -kRemembered) dropTheFirst();
             if (m_scanned < 0.0) m_scanned = 0.0;
-            m_scanned -= (place + m_scanned) - std::floor((place + m_scanned) / kStep) * kStep;
+            if (place < m_placeScanned) m_scanned -= (place + m_scanned) - std::floor((place + m_scanned) / kStep + LoopReader::kRounding) * kStep;
+            m_placeScanned = place;
             const int steps = std::min(kMostSteps, (int)((kSeesAhead - m_scanned) / kStep));
             if (steps <= 0) return;
             float x[kMostSteps * kStep + 2];
-            gather((int)std::floor(place + m_scanned) - 2, steps * kStep + 2, x);
+            gather((int)std::floor(place + m_scanned + kRounding) - 2, steps * kStep + 2, x);
             for (int s = 0; s < steps; s++, m_scanned += kStep) {
                 const float* const t = x + s * kStep;
                 float edges[kStep];
@@ -192,6 +194,7 @@ private:
         double m_ahead[kKept] = {};
         int m_count = 0;
         double m_scanned = 0.0;
+        double m_placeScanned = 0.0;
         double m_shift = 0.0;
         float m_before = 0.0f;
         float m_loudestPower = 0.0f;
