@@ -5,7 +5,7 @@ const { SYNTH_BUTTON, INPUT_PADS, INPUT_NOT_QUIET, CLOCK_PLAYER_INPUT, QUARTER_L
 const { record, digitalMaster } = require('../audio/scarlett-capture.cjs');
 const { openPage, hostMs } = require('../audio/portal-page.cjs');
 const { clickAt, cutAt, CUT_DROP_DB, noteHz, onsetsInTake, samplesInTake, quantile } = require('./bench-sound.cjs');
-const { judgeDials, judgeUndo } = require('./loops-heard.cjs');
+const { judgeDials, judgeUndo, TOO_NOISY } = require('./loops-heard.cjs');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const HOUR_MINUTES = 60;
@@ -844,7 +844,15 @@ async function loopsByEar(step, mode, judge) {
   if (/pw-cli|digital master does not reach/.test(take.out)) step.notMeasured('neither the Scarlett nor the digital output of the MC-420 reaches this computer');
   if (take.code !== 0) throw new Error('the take failed: ' + (take.out.match(/STOPPED: [^\n]*/) || [take.out.trim().split('\n').pop()])[0]);
   if (/aloop_looper/.test(JSON.parse(fs.readFileSync(path.join(out, 'meta.json'), 'utf8')).source)) step.note('recorded from', 'the digital output of the MC-420: its analog outputs are not checked');
-  const said = judge(out);
+  let said = judge(out);
+  const sourceOfTheTake = () => JSON.parse(fs.readFileSync(path.join(out, 'meta.json'), 'utf8')).source;
+  if (String(said.why).startsWith(TOO_NOISY) && !/aloop_looper/.test(sourceOfTheTake())) {
+    step.note('recorded again', 'from the digital output of the MC-420, not the Scarlett: ' + said.why + ', so its analog outputs are not checked');
+    step.heardThroughTheDigitalOutput = true;
+    const again = await step.command(process.execPath, [...args, '--source=digital']);
+    if (again.code !== 0) step.notMeasured(said.why);
+    said = judge(out);
+  }
   if (said.verdict !== 'MEASURED') step.notMeasured(said.why);
   for (const [what, more] of [['new xruns', said.flat.xruns], ['silent USB gaps', said.flat.gaps], ['late synth blocks', said.flat.late]]) step.expect(what, more, more === 0, 0);
   step.expect('loops left after CLEAR ALL', said.contentAfterClear, said.contentAfterClear === 0, 0);
@@ -1069,4 +1077,4 @@ const LEFT_OUT = [
   'never: bootloader flash, Prime test, matrix_orbital_baud, joining the Wi-Fi of the MC-420 from the lab computer',
 ];
 
-module.exports = { STEPS, NEEDS_THE_USER, LEFT_OUT, threadCosts, expandCores, takeByEar };
+module.exports = { STEPS, NEEDS_THE_USER, LEFT_OUT, threadCosts, expandCores, takeByEar, loopsByEar };

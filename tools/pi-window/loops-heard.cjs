@@ -14,6 +14,8 @@ const START_WITHIN_MS = 20;
 const ALIVE_OVER_FLOOR_DB = 20;
 const A_CLICK_IS_LOUDER_BY_DB = 3;
 const TINY = 1e-9;
+const HARMONIC_OVER_NOISE_DB = 5;
+const TOO_NOISY = 'the recording is too noisy to judge the drive';
 const AN_UNDO_IS_HEARD_FROM_MS = -100, AN_UNDO_IS_HEARD_TO_MS = 900;
 const db = (x) => 20 * Math.log10(Math.max(x, TINY));
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
@@ -83,11 +85,12 @@ function strokes(tones, plan, stage, loop) {
   const level = (env, at, a, b) => { let sum = 0; for (let ms = a; ms < b; ms++) sum += env[Math.round(200 + at + ms)] || 0; return db(sum / (b - a)); };
   return Array.from({ length: stage.passes }, (_, p) => notes.map(({ at }) => {
     const here = p * plan.periodMs + at + lag;
-    return { tone: level(envelopes[0], here, 40, 240), octave: level(envelopes[1], here, 40, 240), third: level(envelopes[2], here, 40, 240), early: level(envelopes[0], here, 40, 90), late: level(envelopes[0], here, 180, 230), gap: level(envelopes[0], p * plan.periodMs + lag + (at < plan.periodMs / 2 ? 0 : plan.periodMs / 2), NOBODY_PLAYS_FROM_MS, NOBODY_PLAYS_TO_MS) };
+    const nobody = p * plan.periodMs + lag + (at < plan.periodMs / 2 ? 0 : plan.periodMs / 2);
+    return { tone: level(envelopes[0], here, 40, 240), octave: level(envelopes[1], here, 40, 240), third: level(envelopes[2], here, 40, 240), early: level(envelopes[0], here, 40, 90), late: level(envelopes[0], here, 180, 230), gap: level(envelopes[0], nobody, NOBODY_PLAYS_FROM_MS, NOBODY_PLAYS_TO_MS), thirdGap: level(envelopes[2], nobody, NOBODY_PLAYS_FROM_MS, NOBODY_PLAYS_TO_MS) };
   }));
 }
 
-const FEATURES = ['tone', 'octave', 'third', 'early', 'late', 'gap'];
+const FEATURES = ['tone', 'octave', 'third', 'early', 'late', 'gap', 'thirdGap'];
 const overPasses = (passes, stroke) => Object.fromEntries(FEATURES.map((key) => [key, mean(passes.map((p) => p[stroke][key]))]));
 const spread = (passes, stroke, keys) => Math.max(...keys.map((key) => { const v = passes.map((p) => p[stroke][key]); return Math.max(...v) - Math.min(...v); }));
 
@@ -123,6 +126,11 @@ function judgeDials(dir) {
   const say = (loop, dial, what, value, good) => rows.push({ loop: loop + 1, dial, what, value: round(value), good });
   const restOf = new Map(plan.loops.map(({ loop }) => [loop, strokes(tones, plan, rest, loop)]));
   const heard = (s, loop) => strokes(tones, plan, s, loop);
+  const drowned = [];
+  const sayHeard = (loop, dial, what, value, good, now) => {
+    if (dial === 'DRIVE' && !good && now.third - now.thirdGap < HARMONIC_OVER_NOISE_DB) drowned.push(loop + 1);
+    say(loop, dial, what, value, good);
+  };
   for (const { loop } of plan.loops) {
     const r = overPasses(restOf.get(loop), 0);
     if (r.tone - r.gap < ALIVE_OVER_FLOOR_DB) return { verdict: 'NOT_MEASURED', why: 'loop ' + (loop + 1) + ' is only ' + round(r.tone - r.gap) + ' dB over the noise' };
@@ -135,7 +143,7 @@ function judgeDials(dir) {
       continue;
     }
     const { what, of, good } = HEARD[g.name];
-    for (const stroke of [0, 1]) { const v = of(overPasses(heard(stage('whole loop'), loop), stroke), overPasses(restOf.get(loop), stroke)); say(loop, g.name, 'whole loop, stroke ' + (stroke + 1) + ': ' + what, v, good(v)); }
+    for (const stroke of [0, 1]) { const now = overPasses(heard(stage('whole loop'), loop), stroke), v = of(now, overPasses(restOf.get(loop), stroke)); sayHeard(loop, g.name, 'whole loop, stroke ' + (stroke + 1) + ': ' + what, v, good(v), now); }
   }
   for (const { loop } of plan.loops) {
     const back = heard(stage('back at rest'), loop);
@@ -149,11 +157,12 @@ function judgeDials(dir) {
     const [what, v, good] = g.name === 'START'
       ? ['its place is empty, dB', overPasses(now, 1).tone - overPasses(was, 1).tone, (x) => x <= -10]
       : [HEARD[g.name].what, HEARD[g.name].of(overPasses(now, 1), overPasses(was, 1)), HEARD[g.name].good];
-    say(loop, g.name, 'move: ' + what, v, good(v));
+    sayHeard(loop, g.name, 'move: ' + what, v, good(v), overPasses(now, 1));
     const keys = g.name === 'START' || g.name === 'FILTER' ? [] : g.name === 'PITCH' ? ['octave'] : ['tone'];
     const differs = Math.max(spread(now.concat(later), 0, ['tone']), keys.length ? spread(now.concat(later), 1, keys) : 0);
     say(loop, g.name, 'move: twelve passes alike, dB apart', differs, differs <= EVERY_PASS_ALIKE_DB);
   }
+  if (drowned.length) return { verdict: 'NOT_MEASURED', why: TOO_NOISY + ' of loop ' + [...new Set(drowned)].join(' ') };
   const last = plan.stages[plan.stages.length - 1];
   const flat = { xruns: last.xruns - rest.xruns, gaps: last.gaps - rest.gaps, late: last.late - rest.late };
   const click = clickAt(dir, plan.clearedAt, 3000, 1000);
@@ -206,7 +215,7 @@ function judgeUndo(dir) {
   return { verdict: 'MEASURED', rows, flat: { xruns: last.xruns - first.xruns, gaps: last.gaps - first.gaps, late: last.late - first.late }, contentAfterClear: plan.contentAfterClear };
 }
 
-module.exports = { judgeDials, judgeUndo };
+module.exports = { judgeDials, judgeUndo, TOO_NOISY };
 
 if (require.main === module) {
   const [mode, dir] = process.argv.slice(2);

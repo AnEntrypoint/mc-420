@@ -33,12 +33,13 @@ const MOVING = ['FILTER', 'PITCH', 'DECAY', 'DRIVE', 'START'];
 const groups = (names) => names.map((name, n) => ({ name, loops: Array.from({ length: 20 }, (_, l) => l).filter((l) => l % names.length === n) }));
 const loops = Array.from({ length: 20 }, (_, loop) => ({ loop, lengthMs: P, notes: [0, 2000].map((half) => ({ note: 60 + 2 * loop, at: half + 100 + (loop * 9 % 20) * 50 })) }));
 
-function dialsTake(name, { noEffect = null, forgets = false, meta, lost = 0 } = {}) {
+function dialsTake(name, { noEffect = null, forgets = false, meta, lost = 0, buzzHz = 0 } = {}) {
   const passes = { rest: 4, 'whole loop': 4, 'back at rest': 4, moves: 6, 'moves later': 6 };
   let pass = 1;
   const stages = Object.entries(passes).map(([stageName, n]) => { const s = { name: stageName, from: ORIGIN + pass * P, passes: n, xruns: 0, gaps: 0, late: 0, core: [], groups: groups(/moves/.test(stageName) ? MOVING : DIALS) }; s.pass = pass; pass += n + 1; return s; });
   const plan = { loops, stages, clearedAt: ORIGIN + (pass + 0.1) * P, contentAfterClear: 0, lostByTheMirror: lost };
   return written(name, plan, Math.ceil((pass + 1) * P / 1000), (tone) => {
+    if (buzzHz) tone(0, buzzHz, 0.004, Math.ceil((pass + 1) * P));
     for (const s of stages) for (let p = 0; p < s.passes; p++) for (const { loop, notes } of loops) for (const [stroke, { note, at }] of notes.entries()) {
       const dial = s.groups.find((g) => g.loops.includes(loop)).name;
       const turned = s.name === 'whole loop' ? dial !== noEffect : /moves/.test(s.name) && stroke === 1 && !(forgets && loop === 7 && s.name === 'moves later');
@@ -136,7 +137,10 @@ const slotted = dialsTake('loud-outside');
 expect('a peak outside what is listened to does not throw the take away', judgeDials(slotted).verdict === 'MEASURED', judgeDials(slotted).why);
 expect('a digital take that lost blocks is not measured', /lost 3 blocks/.test(judgeDials(dialsTake('lost-blocks', { lost: 3 })).why || ''));
 
-const { takeByEar } = require('../../tools/pi-window/bench-steps.cjs');
+const buried = judgeDials(dialsTake('buzz', { noEffect: 'DRIVE', buzzHz: 3 * noteHz(70) }));
+expect('a drive that cannot be told from the noise at its harmonic is not measured', buried.verdict === 'NOT_MEASURED' && /too noisy .* loop 6/.test(buried.why), buried.why || buried.rows.filter((r) => !r.good));
+
+const { takeByEar, loopsByEar } = require('../../tools/pi-window/bench-steps.cjs');
 async function retaken(dir) {
   const runs = [], notes = [];
   const step = { command: async (_, args) => { runs.push(args); return { code: 0, out: '' }; }, note: (what, value) => notes.push(value) };
@@ -149,6 +153,19 @@ async function retaken(dir) {
   expect('a clipped recording is taken again from the digital output, and said so', clipped.sources.join() === 'false,true' && /thrown away .*ceiling/.test(clipped.notes[0]), clipped);
   const clean = await retaken(dialsTake('quiet-bench'));
   expect('a recording below the ceiling stands', clean.sources.join() === 'false', clean);
+  const runs = [], out = path.join(folder, 'noisy'), heard = dialsTake('to-copy');
+  fs.mkdirSync(path.join(out, 'take'), { recursive: true });
+  const step = { out, cfg: { host: 'pi' }, note: () => {}, expect: () => {}, notMeasured: (why) => { throw new Error(why); }, command: async (_, args) => {
+    const digitalTake = args.includes('--source=digital');
+    runs.push(digitalTake);
+    fs.cpSync(heard, path.join(out, 'take'), { recursive: true });
+    const meta = path.join(out, 'take', 'meta.json');
+    fs.writeFileSync(meta, JSON.stringify({ ...JSON.parse(fs.readFileSync(meta, 'utf8')), source: digitalTake ? 'aloop_looper' : 'Scarlett' }));
+    return { code: 0, out: '' };
+  } };
+  const judged = [{ verdict: 'NOT_MEASURED', why: 'the recording is too noisy to judge the drive of loop 6' }, { verdict: 'MEASURED', flat: {}, rows: [] }];
+  const said = await loopsByEar(step, 'dials', () => judged.shift());
+  expect('a take too noisy for the drive is taken again from the digital output', said.verdict === 'MEASURED' && runs.join() === 'false,true', runs);
   fs.rmSync(folder, { recursive: true, force: true });
   console.log(failures ? 'FAIL' : 'PASS');
   process.exit(failures ? 1 : 0);
