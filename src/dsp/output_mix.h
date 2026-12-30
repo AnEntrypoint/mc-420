@@ -120,9 +120,21 @@ public:
     static constexpr int kBlocksBetweenCorrections = 64;
     static constexpr float kSmoothing = 1.0f / 256.0f;
 
-    explicit MirrorPace(long bufferFrames) : m_target((float)bufferFrames * 0.5f), m_queued((float)bufferFrames * 0.5f) {}
+    explicit MirrorPace(long bufferFrames) : m_ring((float)bufferFrames), m_target((float)bufferFrames * 0.5f), m_queued((float)bufferFrames * 0.5f) {}
+
+    bool draining() const { return m_draining; }
+    bool justOverflowed() const { return m_justOverflowed; }
 
     int framesFor(int n, long queued) {
+        m_justOverflowed = !m_draining && (float)queued + (float)n > m_ring;
+        if (m_justOverflowed) m_draining = true;
+        if (m_draining) {
+            if ((float)queued > m_target) return 0;
+            m_draining = false;
+            m_queued = m_target;
+            m_since = 0;
+            return n;
+        }
         m_queued += ((float)queued - m_queued) * kSmoothing;
         if (++m_since < kBlocksBetweenCorrections) return n;
         const int step = m_queued > m_target + (float)n ? -1 : m_queued < m_target - (float)n ? 1 : 0;
@@ -131,8 +143,9 @@ public:
     }
 
 private:
-    float m_target, m_queued;
+    float m_ring, m_target, m_queued;
     int m_since = 0;
+    bool m_draining = false, m_justOverflowed = false;
 };
 
 inline void stretchBlock(const float* x, float before, int n, float* out, int frames) {

@@ -2272,6 +2272,7 @@ static void* worker(void*) {
                 if (otgReady && usbHostListens) {
                     const snd_pcm_sframes_t room = snd_pcm_avail_update(otgPlay);
                     mirrorFrames = room >= 0 ? mirrorPace.framesFor(N, mirrorRingFrames - (long)room) : N;
+                    if (room >= 0 && mirrorPace.justOverflowed()) g_telem.mirrorLostBlocks++;
                     const float* mirrored = master;
                     if (mirrorFrames != N) {
                         aloop::stretchBlock(master, mirrorBefore, N, mirrorStretched.data(), mirrorFrames);
@@ -2439,14 +2440,14 @@ static void* worker(void*) {
                 }
             }
 
-            if (otgReady && usbHostListens && mirrorBackoff.shouldWrite()) {
+            if (otgReady && usbHostListens && mirrorFrames > 0 && mirrorBackoff.shouldWrite()) {
                 const snd_pcm_sframes_t ow = snd_pcm_writei(otgPlay, otgBuf.data(), mirrorFrames);
                 if (ow >= 0) mirrorBackoff.wrote();
                 else if (ow == -EAGAIN) mirrorBackoff.refused();
                 else snd_pcm_recover(otgPlay, (int)ow, 1);
                 if (ow != (snd_pcm_sframes_t)mirrorFrames) g_telem.mirrorLostBlocks++;
-                g_telem.mirrorBackingOff = mirrorBackoff.backingOff();
             }
+            if (otgReady && usbHostListens) g_telem.mirrorBackingOff = mirrorBackoff.backingOff() || mirrorPace.draining();
             {
                 const auto microsSince = [](double begin, clockid_t clock) { return (uint32_t)std::clamp(aloop::microsOfClock(clock) - begin, 0.0, 1e9); };
                 const double graphStartMicros = (double)graphStartTs.tv_sec * 1e6 + (double)graphStartTs.tv_nsec * 1e-3;

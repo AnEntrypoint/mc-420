@@ -189,6 +189,32 @@ static void mirrorPaceHolds() {
             }
         }
     }
+    for (const double drift : { -11e-6, 11e-6, 200e-6 }) {
+        for (const int rest : { 0, 500 }) {
+            aloop::MirrorPace pace(buffer);
+            double queued = 0.0, taken = 0.0;
+            int lost = 0, unsent = 0;
+            const int reads = 750 * 30, blocks = reads + 750 * 600;
+            for (int block = 0; block < blocks; block++) {
+                const bool reading = block >= reads;
+                if (reading && block - reads == 0) lost = 0;
+                const int frames = pace.framesFor(n, (long)queued);
+                if (frames == 0) unsent += reading;
+                else if (queued + frames > buffer) lost++;
+                else queued += frames;
+                if (!reading) continue;
+                taken += n * (1.0 + drift);
+                const double packet = 48.0 * (rest && block % rest == 0 ? 8 : 1);
+                while (taken >= packet && queued > 0.0) {
+                    const double took = std::min(queued, packet);
+                    queued -= took;
+                    taken -= packet;
+                }
+            }
+            check(lost == 0, "a host that starts reading a full ring loses nothing after it", lost, (int)(drift * 1e6), rest);
+            check(unsent < 40, "a full ring is emptied to half at once, not a frame at a time", unsent, (int)(drift * 1e6), rest);
+        }
+    }
     float x[n], out[n + 1];
     for (int i = 0; i < n; i++) x[i] = 0.5f * std::sin(0.034f * (float)(i + 1));
     for (const int frames : { n - 1, n, n + 1 }) {
