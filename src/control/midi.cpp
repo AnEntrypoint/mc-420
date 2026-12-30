@@ -1503,7 +1503,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
         if (deliberateClear.takeDue(monotonicRawMicros())) {
             currentPressMicros() = monotonicRawMicros();
-            deliver(deliberateClear.source(), MidiMsg{ kNoteOn, kApcPadChannel, kApcBtnClearAllNote, 127 }, InputEdges::kPadLane);
+            const int clearingSource = deliberateClear.source();
+            auto clearAll = [&] { deliver(clearingSource, MidiMsg{ kNoteOn, kApcPadChannel, kApcBtnClearAllNote, 127 }, InputEdges::kPadLane); };
+            if (std::any_of(bleSurfaces.begin(), bleSurfaces.end(), [&](const BleSurface& b) { return b.fromTheLab && b.source == clearingSource; })) asInjected(clearAll);
+            else clearAll();
         }
         serveKeyboardClocks();
         serveLinkedKeyboards(housekeeping);
