@@ -295,7 +295,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,\"skipped_frames\":%llu,"
         "\"stalls\":{\"readi\":%llu,\"writei\":%llu},"
         "\"instrument_shape\":\"%s\",\"instrument_capture\":\"%s\",\"instrument_playback\":\"%s\","
-        "\"audio_device\":{\"linked_start\":%s,\"stall_reopens\":%llu,\"reopen_failures\":%llu,\"reprimes\":%llu,\"output_latency_us\":%s,\"mirror_backing_off\":%s,\"mirror_host_listening\":%s},"
+        "\"audio_device\":{\"linked_start\":%s,\"stall_reopens\":%llu,\"reopen_failures\":%llu,\"reprimes\":%llu,\"output_latency_us\":%s,\"mirror_backing_off\":%s,\"mirror_host_listening\":%s,\"mirror_lost_blocks\":%llu},"
         "\"knee\":{\"played_samples\":%llu,\"master_above_knee\":%llu,\"master_would_clip\":%llu,\"cue_would_clip\":%llu,\"record_would_clip\":%llu},"
         "\"preset_store\":{\"ok\":%llu,\"fail\":%llu,\"last_us\":%llu,\"max_block_us\":%llu},"
         "\"sampler_states\":{\"filled\":%u,\"switches\":%u,\"max_us\":%u,\"dropped_events\":%u,\"voice_steals\":%u,\"voice_cuts\":%u,\"refused_notes\":%u},"
@@ -338,7 +338,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         (unsigned long long)t.stallWritei,
         kInstrumentShapeNames[t.instrumentShape >= 0 && t.instrumentShape < 4 ? t.instrumentShape : 0], t.instrumentCapture, t.instrumentPlayback,
         t.streamsLinked ? "true" : "false", (unsigned long long)t.stallReopens, (unsigned long long)t.reopenFailures, (unsigned long long)t.reprimes,
-        decimals.fixed(t.outputLatencyUs, 0), t.mirrorBackingOff ? "true" : "false", t.mirrorHostListening ? "true" : "false",
+        decimals.fixed(t.outputLatencyUs, 0), t.mirrorBackingOff ? "true" : "false", t.mirrorHostListening ? "true" : "false", (unsigned long long)t.mirrorLostBlocks,
         (unsigned long long)t.playedSamples, (unsigned long long)t.masterAboveKneeSamples, (unsigned long long)t.masterWouldClipSamples, (unsigned long long)t.cueWouldClipSamples, (unsigned long long)t.recordWouldClipSamples,
         (unsigned long long)t.presetStores,
         (unsigned long long)t.presetStoreFailures,

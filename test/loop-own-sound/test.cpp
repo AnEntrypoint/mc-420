@@ -287,6 +287,26 @@ void nothingClicks() {
     expect(bend(x) < 0.3 * 0.02 && power(gone, 1000, 2000) == 0.0, "CLEAR ALL with every dial turned is quiet and does not click");
 }
 
+void clearedWhileItsDialsGoBack() {
+    const struct { LoopValue dial; float at; } turned[] = { { LoopValue::Decay, 0.1f }, { LoopValue::Filter, 0.1f }, { LoopValue::Drive, 1.0f }, { LoopValue::Delay, 0.8f } };
+    for (const auto& t : turned) {
+        const auto name = std::string(aloop::kLoopValueNames[(int)t.dial]);
+        Desk d([](double at) { return tone(at, 220) + tone(at, 5000); });
+        d.strip.set(0, t.dial, t.at);
+        d.run(kRound + kRound / 2);
+        const Audio before = d.run(16);
+        d.strip.set(0, t.dial, aloop::kLoopValueRests[(size_t)t.dial]);
+        d.clearAll = 1.0f;
+        const Audio after = d.run(1);
+        double loudest = 0.0;
+        for (size_t from = 0; from + kN <= after.size(); from += kN) loudest = std::max(loudest, power(after, from, from + kN));
+        double was = 0.0;
+        for (size_t from = 0; from + kN <= before.size(); from += kN) was = std::max(was, power(before, from, from + kN));
+        std::printf("     %s emptied with CLEAR ALL: the fade starts %+.1f dB against the loop before it\n", name.c_str(), db(loudest) - db(was));
+        expect(db(loudest) - db(was) < 1.0, name + " stays as it was while the loop fades out");
+    }
+}
+
 void halfSpeedAndTheTopOfTheLoop() {
     Desk d(sine(100));
     d.strip.set(0, LoopValue::Pitch, 0.5f + 7.0f / 24.0f);
@@ -308,6 +328,7 @@ int main() {
     driveBendsAtTheSameLoudness();
     sendsReachTheirOwnRoom();
     nothingClicks();
+    clearedWhileItsDialsGoBack();
     halfSpeedAndTheTopOfTheLoop();
     std::printf("loop-own-sound: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

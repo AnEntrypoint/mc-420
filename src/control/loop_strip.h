@@ -28,6 +28,10 @@ public:
         if (anyButTheLevelIsAway(loop)) m_away.fetch_or(1u << loop, std::memory_order_release);
         else m_away.fetch_and(~(1u << loop), std::memory_order_release);
     }
+    void copyFrom(const LoopStrip& other) {
+        m_away.store(other.loopsAwayFromRest(), std::memory_order_release);
+        for (int loop = 0; loop < kLoopsWithValues; loop++) for (int v = 0; v < kLoopValues; v++) m_now[(size_t)loop][(size_t)v].store(other.now(loop, (LoopValue)v), std::memory_order_relaxed);
+    }
     uint32_t loopsAwayFromRest() const { return m_away.load(std::memory_order_acquire); }
     float now(int loop, LoopValue v) const { return m_now[(size_t)loop][(size_t)v].load(std::memory_order_relaxed); }
 

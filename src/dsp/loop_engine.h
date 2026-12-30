@@ -211,6 +211,9 @@ private:
         LoopDrive drive;
         float echo = 0.0f;
         float room = 0.0f;
+        float heldDecay = 1.0f;
+        float heldFilter = 0.5f;
+        float heldDrive = 0.0f;
         double pace = 1.0;
         bool resting() const { return reader.resting() && filter.resting() && decay.resting() && drive.resting() && echo == 0.0f && room == 0.0f; }
     };

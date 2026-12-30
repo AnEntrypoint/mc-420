@@ -821,6 +821,7 @@ static void* worker(void*) {
     bool firstTakeBegins = false;
     volumeEffects.audioPlaysThem();
     LoopSends loopSends(N);
+    const auto stripAsHeard = std::make_unique<LoopStrip>();
     uint32_t shelfKitsSeen = 0;
     const auto loopSpace = std::make_unique<LoopSpace>();
     loopSpace->init((int)g_cfg.sampleRate, N);
@@ -1526,6 +1527,7 @@ static void* worker(void*) {
                     }
                 }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->heardBySlot(rc.slot);
+                stripAsHeard->copyFrom(loopStrip());
                 looperDesk.beginBlock(loopEngine, N, looperCommands(), [&](int64_t pressRawMicros) {
                     return ArmLeads::pressedAfterBlock(recordFirstMicros, (double)pressRawMicros + monotonicMinusRawMicros(), g_cfg.sampleRate, N);
                 });
@@ -2158,7 +2160,7 @@ static void* worker(void*) {
             {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
-                                           monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects, &loopStrip(), &loopSends };
+                                           monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects, stripAsHeard.get(), &loopSends };
                 loopIn.masterLooper = masterLooper;
                 loopIn.glide = mixDials.speedGlide;
                 loopIn.brake = mixDials.speedStop;
@@ -2424,6 +2426,7 @@ static void* worker(void*) {
                 if (ow >= 0) mirrorBackoff.wrote();
                 else if (ow == -EAGAIN) mirrorBackoff.refused();
                 else snd_pcm_recover(otgPlay, (int)ow, 1);
+                if (ow != (snd_pcm_sframes_t)N) g_telem.mirrorLostBlocks++;
                 g_telem.mirrorBackingOff = mirrorBackoff.backingOff();
             }
             {

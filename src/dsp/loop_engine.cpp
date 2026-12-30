@@ -460,10 +460,14 @@ void LoopEngine::prepareOwnSound(const Looper& L, int looper, const Inputs& in) 
 
 void LoopEngine::applyOwnSound(const Looper& L, int looper, const Inputs& in, float* solo, int n) {
     OwnSound& own = m_own[looper];
-    const bool passedItsTop = L.rpos < m_placeBefore;
-    if (passedItsTop && std::max(in.clearAll, L.erase) < 0.5f) own.decay.strike();
-    const float decay = clamp01(in.strip->now(looper, LoopValue::Decay)), filter = in.strip->now(looper, LoopValue::Filter);
-    const float drive = clamp01(in.strip->now(looper, LoopValue::Drive));
+    const bool passedItsTop = L.rpos < m_placeBefore, wiping = std::max(in.clearAll, L.erase) >= 0.5f;
+    if (passedItsTop && !wiping) own.decay.strike();
+    if (!wiping) {
+        own.heldDecay = clamp01(in.strip->now(looper, LoopValue::Decay));
+        own.heldFilter = in.strip->now(looper, LoopValue::Filter);
+        own.heldDrive = clamp01(in.strip->now(looper, LoopValue::Drive));
+    }
+    const float decay = own.heldDecay, filter = own.heldFilter, drive = own.heldDrive;
     if (decay != 1.0f || !own.decay.resting()) own.decay.process(decay, m_fadeAlone, n);
     if (drive != 0.0f || !own.drive.resting()) {
         const float level = L.vol * (1.0f - in.sidechainEnv * (1.0f - L.sidechainSrc));
@@ -485,7 +489,8 @@ void LoopEngine::feed(std::vector<float>& bus, const float* x, float& amount, fl
 void LoopEngine::feedTheSends(int looper, const Inputs& in, int n) {
     OwnSound& own = m_own[looper];
     LoopSends& sends = *in.sends;
-    const float echo = clamp01(in.strip->now(looper, LoopValue::Delay)), room = clamp01(in.strip->now(looper, LoopValue::Reverb));
+    const bool wiping = std::max(in.clearAll, m_loopers[looper].erase) >= 0.5f;
+    const float echo = wiping ? own.echo : clamp01(in.strip->now(looper, LoopValue::Delay)), room = wiping ? own.room : clamp01(in.strip->now(looper, LoopValue::Reverb));
     if (echo != 0.0f || own.echo != 0.0f) {
         feed(sends.echo, m_fadeAlone, own.echo, echo, n);
         sends.mostEcho = std::max(sends.mostEcho, own.echo);

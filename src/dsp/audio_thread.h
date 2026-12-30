@@ -212,6 +212,7 @@ public:
         uint64_t recordWouldClipSamples = 0;
         bool     mirrorBackingOff = false;
         bool     mirrorHostListening = true;
+        uint64_t mirrorLostBlocks = 0;
         bool     streamsLinked = false;
         int      instrumentShape = 0;
         char     instrumentCapture[32] = {};
