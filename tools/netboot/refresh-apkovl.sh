@@ -67,6 +67,8 @@ mkdir -p "$WORK/ovl/effects/delayverb" \
 
 STAGED=0
 install -m 755 "$(cd "$(dirname "$0")" && pwd)/etc/init.d/aloop" "$WORK/ovl/etc/init.d/aloop"
+mkdir -p "$WORK/ovl/usr/local/sbin"
+install -m 755 "$(cd "$(dirname "$0")" && pwd)/etc/restart-guard" "$WORK/ovl/usr/local/sbin/reboot"
 stage_bundles() {
   for bundle in "$1"/*.lv2; do
     if [ ! -d "$bundle" ]; then continue; fi

@@ -4,7 +4,7 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
-const { BorrowedRig, status, sleep, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_NOT_QUIET } = require('../../tools/audio/borrowed-rig.cjs');
+const { BorrowedRig, status, sleep, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_NOT_QUIET, PSYDUB_DEEP_REST } = require('../../tools/audio/borrowed-rig.cjs');
 const { servePage, FakeDials } = require('./page-server.cjs');
 
 const HOST = '127.0.0.42';
@@ -16,6 +16,7 @@ if (process.argv[2] === '--borrow') {
     await rig.press(14);
     await rig.press(22);
     await rig.shifted(SYNTH_BUTTON);
+    await rig.chooseShelfSound(PSYDUB_DEEP_REST);
     await rig.pluckSynth();
     rig.send([0x91, 60, 40]);
     await rig.startLoop(0);
@@ -42,6 +43,7 @@ function message(a, note, velocity) {
   if (a & 15) return;
   if ((a & 0xf0) === 0xb0) pi.dials.turn(note, velocity);
   if (note === SHIFT) shift = down;
+  if (pi.dials.shelfPad(note, down)) return;
   pi.dials.pad(note, down, shift);
   if (down && note === 14) pi.inputs[0] ^= 1;
   if (down && note === 22) pi.inputs[1] ^= 1;
@@ -86,12 +88,12 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
     let said = '';
     p.stdout.on('data', (d) => { said += d; });
     await until(() => said.includes('BORROWED'), 10000);
-    expect('the script borrowed the rig before it ' + how, pi.flags[0] === 6 && pi.flags[1] === 12 && pi.synth && pi.inputs.join() === '0,0' && pi.held.has('1:60') && pi.dials.like(0, 0));
+    expect('the script borrowed the rig before it ' + how, pi.flags[0] === 6 && pi.flags[1] === 12 && pi.synth && pi.inputs.join() === '0,0' && pi.held.has('1:60') && pi.dials.like(0, 0) && pi.dials.sound === PSYDUB_DEEP_REST);
     if (how === 'is terminated') p.kill('SIGTERM');
     if (how === 'is killed') p.kill('SIGKILL');
     await until(() => /PUT BACK/.test(said), 20000);
-    expect('when it ' + how + ', its loops, notes, inputs, synth and its dials are put back',
-      said.includes('\nPUT BACK') && !loopsInUse(await status(HOST)).length && !pi.synth && pi.inputs.join() === '1,1' && !pi.held.size && pi.dials.like(0.45, 0.3));
+    expect('when it ' + how + ', its loops, notes, inputs, synth, its sound and its dials are put back',
+      said.includes('\nPUT BACK') && !loopsInUse(await status(HOST)).length && !pi.synth && pi.inputs.join() === '1,1' && !pi.held.size && pi.dials.like(0.45, 0.3) && pi.dials.sound === 25 && !pi.dials.shelf);
   }
   {
     const p = spawn(process.execPath, [__filename, '--borrow', path.join(folder, 'journal'), 'finishes'], { env, stdio: ['ignore', 'pipe', 'ignore'] });

@@ -3,20 +3,37 @@ const crypto = require('crypto');
 const http = require('http');
 
 const WEBSOCKET_NAME = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
-const FRAME_BYTES = 482;
+const FRAME_BYTES = 921;
 const CLOCK_ANSWER = 2;
 
 const DIAL_CCS = [48, 49, 50, 51, 54, 55, 57, 53];
 const SYNTH_PAGE = 5;
 const STATION_PADS = { 67: 0, 68: 2, 69: 4 };
 const HELD_PAGES = { 68: 8, 69: 9 };
+const LIVE_BUTTON = 64;
+const SHELF_FAMILY_PADS = [39, 31, 23, 15];
 const atStart = () => ({
   0: [0, 0, 0.5, 0, 0, 1, 0, 0.504], 1: [0, 0, 0.3, 0, 0, 0, 0, 0], 2: [0, 0, 0.357, 0, 0, 0, 0, 0], 4: [0, 0, 0.65, 0, 0, 0, 0.5, 0],
   5: [0.03, 0.5, 0.5, 0.5, 0.7, 0.2, 0.45, 0.3], 8: [0.4, 0, 0.5, 0, 0.5, 0, 0.5, 0.5], 9: [0, 0, 0.5, 0, 0.3, 0, 0.1, 0],
 });
 
 class FakeDials {
-  constructor() { Object.assign(this, { value: atStart(), raw: Array(8).fill(-1), stuck: false, knobsOnSynth: false, station: 0, held: null, used: false, dropped: 0, most: atStart() }); }
+  constructor() { Object.assign(this, { value: atStart(), raw: Array(8).fill(-1), stuck: false, knobsOnSynth: false, station: 0, held: null, used: false, dropped: 0, most: atStart(), sound: 25, shelf: false, family: 0, mute: false }); }
+
+  shelfPad(note, down) {
+    if (note === LIVE_BUTTON) { this.shelf = down; return true; }
+    if (!this.shelf) return false;
+    if (!down) return true;
+    const family = SHELF_FAMILY_PADS.indexOf(note);
+    const [row, column] = [Math.floor(note / 8), note % 8 - 2];
+    if (family >= 0) this.family = family;
+    else if (!this.mute && row >= 1 && row <= 4 && column >= 0 && column < 4) {
+      const sound = 25 + this.family * 16 + (4 - row) * 4 + column;
+      if (sound !== this.sound && !this.stuck) this.value[SYNTH_PAGE] = atStart()[SYNTH_PAGE];
+      this.sound = sound;
+    }
+    return true;
+  }
 
   connected() { this.raw = Array(8).fill(-1); }
   page() { return this.held !== null ? this.held : this.knobsOnSynth ? SYNTH_PAGE : this.station; }
@@ -97,6 +114,8 @@ async function servePage(host, { dials, fill = () => {}, deviceUs = () => 0, pag
       const now = dials();
       frame[1 + 91] = now.page();
       now.shown().forEach((v, k) => frame.writeUInt16LE(Math.round(v * 65535), 1 + 104 + 2 * k));
+      frame[1 + 535] = now.shelf ? now.family : 0xff;
+      frame[1 + 798] = now.sound;
       fill(frame.subarray(1));
       socket.write(wsBinary(frame));
     };

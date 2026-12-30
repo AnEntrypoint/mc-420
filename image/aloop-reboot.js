@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const dgram = require('dgram');
+const lock = require('../tools/pi-lane/lock');
 
 function arg(name, envName, def) {
   const i = process.argv.indexOf(name);
@@ -20,10 +21,22 @@ if (!TOKEN) {
   process.exit(2);
 }
 
-const msg = Buffer.from('REBOOT:' + TOKEN);
-const sock = dgram.createSocket('udp4');
-sock.send(msg, PORT, HOST, (err) => {
-  if (err) { console.error('[reboot] send failed:', err.message); process.exit(1); }
-  console.log(`[reboot] REBOOT sent to ${HOST}:${PORT}`);
-  sock.close();
-});
+const WAIT = process.argv.includes('--wait');
+const LOOK_EVERY_MS = 5000;
+
+function send() {
+  const held = lock.holderOf(process.env.PI_LOCK_FILE || lock.DEFAULT_LOCK);
+  if (held && held.holder !== process.env.PI_LOCK_HOLDER) {
+    if (WAIT) { console.log(`[reboot] ${held.holder} plays the MC-420: waiting`); setTimeout(send, LOOK_EVERY_MS); return; }
+    console.error(`[reboot] refused: ${held.holder} plays the MC-420. Pass --wait to restart it when it is free.`);
+    process.exit(3);
+  }
+  const sock = dgram.createSocket('udp4');
+  sock.send(Buffer.from('REBOOT:' + TOKEN), PORT, HOST, (err) => {
+    if (err) { console.error('[reboot] send failed:', err.message); process.exit(1); }
+    console.log(`[reboot] REBOOT sent to ${HOST}:${PORT}`);
+    sock.close();
+  });
+}
+
+send();

@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { BorrowedRig, status, sleep, SYNTH_BUTTON, INPUT_PADS } = require('./borrowed-rig.cjs');
+const { BorrowedRig, status, sleep, SYNTH_BUTTON, INPUT_PADS, PSYDUB_DEEP_REST } = require('./borrowed-rig.cjs');
 const { record, digitalMaster } = require('./scarlett-capture.cjs');
 
 const opts = Object.fromEntries(process.argv.slice(2).map((a) => {
@@ -47,8 +47,9 @@ const DIALS = {
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const rig = await BorrowedRig.open({ host, journal: path.join(out, 'journal.jsonl'), onHands: (n) => console.log('SOMEBODY PLAYS (' + n + ')') });
-  const target = opts.source === 'digital' ? digitalMaster() : opts.target;
-  if (opts.source === 'digital' && !target) throw new Error('the digital master does not reach this computer');
+  const digital = opts.source === 'scarlett' || opts.target ? null : digitalMaster();
+  if (opts.source === 'digital' && !digital) throw new Error('the digital master does not reach this computer');
+  const target = opts.target || digital || undefined;
   const capture = record(out, target);
   rig.startedProcess(capture.pid);
   const plan = { mode: opts.mode, loops: [], stages: [] };
@@ -158,6 +159,7 @@ const DIALS = {
   try {
     for (const pad of INPUT_PADS) { await rig.press(pad); await sleep(300); }
     if (!rig.latest.synth.engaged) { await rig.shifted(SYNTH_BUTTON); await sleep(1200); }
+    if (opts.mode === 'dials') await rig.chooseShelfSound(PSYDUB_DEEP_REST);
     await rig.turnSynth({ CONTOUR: PLUCK_KEEPS, SPACE: 0, CUTOFF: 0.5 });
     await sleep(500);
     await (opts.mode === 'dials' ? dials : undo)();

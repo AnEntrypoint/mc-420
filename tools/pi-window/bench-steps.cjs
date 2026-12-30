@@ -834,6 +834,7 @@ async function loopsByEar(step, mode, judge) {
   const take = await takeByEar(step, args);
   if (/pw-cli|digital master does not reach/.test(take.out)) step.notMeasured('neither the Scarlett nor the digital output of the MC-420 reaches this computer');
   if (take.code !== 0) throw new Error('the take failed: ' + (take.out.match(/STOPPED: [^\n]*/) || [take.out.trim().split('\n').pop()])[0]);
+  if (/aloop_looper/.test(JSON.parse(fs.readFileSync(path.join(out, 'meta.json'), 'utf8')).source)) step.note('recorded from', 'the digital output of the MC-420: its analog outputs are not checked');
   const said = judge(out);
   if (said.verdict !== 'MEASURED') step.notMeasured(said.why);
   for (const [what, more] of [['new xruns', said.flat.xruns], ['silent USB gaps', said.flat.gaps], ['late synth blocks', said.flat.late]]) step.expect(what, more, more === 0, 0);
@@ -986,7 +987,7 @@ async function powerCut(step) {
 async function boots(step) {
   for (let n = 1; n <= step.cfg.boots; n++) {
     const asked = hostMs();
-    const sent = await step.command(process.execPath, [path.join(REPO, 'image/aloop-reboot.js'), '--host', step.cfg.host], { PI_TOKEN: step.run.token });
+    const sent = await step.command(process.execPath, [path.join(REPO, 'image/aloop-reboot.js'), '--host', step.cfg.host], { PI_TOKEN: step.run.token, PI_LOCK_FILE: step.cfg.lockFile, PI_LOCK_HOLDER: step.run.holder() });
     if (sent.code !== 0) throw new Error('the restart could not be sent');
     const back = await comesBack(step, asked);
     step.expect('boot ' + n + ': sound back, s after the request', Number(back.toFixed(1)), back <= 60, 'at most 60');

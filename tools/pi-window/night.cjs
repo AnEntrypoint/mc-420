@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 const fs = require('fs');
+const lock = require('../pi-lane/lock');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -94,11 +95,23 @@ function allowedWith(restarts, id) {
   return kind === 'board' ? restarts === 'board' : kind === 'aloop' ? restarts !== 'none' : true;
 }
 
+const NIGHT_HOLDER = 'mc-420-night';
+const NIGHT_AT_MOST_MINUTES = 12 * 60;
+const EXIT_TAKEN = 2;
+
+async function letRestarts() {
+  const { SshDevice } = require('../pi-lane/device');
+  const { PiShell } = require('./bench-remote.cjs');
+  const shell = new PiShell(new SshDevice({ piHost: '192.168.137.132', sshPort: 22, helperCore: 0 }));
+  await shell.ask('let_restarts').catch(() => console.log('the MC-420 did not answer: its hold on restarts runs out by itself'));
+  shell.close();
+}
+
 function playOnTheBench(out, commit, restarts, helpers) {
   return async (step, attempt, idleSeconds) => {
     const folder = path.join(out, step + '-' + attempt);
-    const args = [path.join(REPO, 'tools/pi-window/bench.cjs'), '--run', '--out=' + folder, '--only=' + step, '--restarts=' + restarts, '--idle=' + idleSeconds, ...(commit ? ['--commit=' + commit] : []), ...(helpers ? ['--helpers=' + helpers] : [])];
-    const ran = spawnSync(process.execPath, args, { stdio: 'inherit' });
+    const args = [path.join(REPO, 'tools/pi-window/bench.cjs'), '--run', '--lock=held', '--out=' + folder, '--only=' + step, '--restarts=' + restarts, '--idle=' + idleSeconds, ...(commit ? ['--commit=' + commit] : []), ...(helpers ? ['--helpers=' + helpers] : [])];
+    const ran = spawnSync(process.execPath, args, { stdio: 'inherit', env: { ...process.env, PI_LOCK_HOLDER: NIGHT_HOLDER } });
     let result = null;
     let build = null;
     try {
@@ -119,12 +132,17 @@ async function main() {
   const run = 'night-' + new Date().toISOString().slice(0, 10);
   const restarts = opts.restarts || 'board';
   const play = playOnTheBench(out, opts.commit, restarts, opts.helpers);
+  const got = lock.take(NIGHT_HOLDER, NIGHT_AT_MOST_MINUTES);
+  if (!got.ok) { console.log('the MC-420 is taken by ' + (got.holder ? got.holder.holder : 'somebody')); return EXIT_TAKEN; }
   const { results, stopped } = await playTheNight({
     steps: (opts.only ? String(opts.only).split(',') : PLAYED).filter((id) => allowedWith(restarts, id)),
     play,
     load: () => os.loadavg()[0] / os.cpus().length,
     wait: (ms) => new Promise((r) => setTimeout(r, ms)),
     say: (text) => console.log(new Date().toISOString().slice(11, 19) + ' ' + text),
+  }).finally(async () => {
+    await letRestarts();
+    lock.release(NIGHT_HOLDER);
   });
   const build = playOnTheBench.build;
   if (!build) { console.log('no step read which build runs: nothing is written'); return 1; }

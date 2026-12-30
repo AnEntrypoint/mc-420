@@ -1,0 +1,10 @@
+#!/bin/sh
+held=${ALOOP_RESTART_HELD:-/run/aloop/restart-held}
+if [ -r "$held" ] && read -r until holder < "$held"; then
+    now=$(cut -d. -f1 "${ALOOP_UPTIME:-/proc/uptime}")
+    if [ "$now" -lt "$until" ] && [ "${ALOOP_RESTART_BY:-}" != "$holder" ]; then
+        echo "reboot refused: $holder plays this MC-420 for up to $((until - now)) s more. Wait for it, or run ALOOP_RESTART_BY=$holder reboot." >&2
+        exit 1
+    fi
+fi
+exec "${ALOOP_REBOOT:-/sbin/reboot}" "$@"

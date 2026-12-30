@@ -115,6 +115,7 @@ function judgeDials(dir) {
   const plan = JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8'));
   const take = samplesInTake(dir);
   if (take.lostAudio) return { verdict: 'NOT_MEASURED', why: 'the recorder lost audio' };
+  if (take.atTheCeiling) return { verdict: 'NOT_MEASURED', why: take.atTheCeiling };
   const tones = new Tones(take);
   const stage = (name) => plan.stages.find((s) => s.name === name);
   const rest = stage('rest'), rows = [];
@@ -171,6 +172,7 @@ function judgeUndo(dir) {
   const plan = JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8'));
   const take = samplesInTake(dir);
   if (take.lostAudio) return { verdict: 'NOT_MEASURED', why: 'the recorder lost audio' };
+  if (take.atTheCeiling) return { verdict: 'NOT_MEASURED', why: take.atTheCeiling };
   const tones = new Tones(take), P = Math.round(plan.periodMs), zero = plan.stages[0].from;
   const [short, long] = plan.loops;
   const folded = (s, loop) => {

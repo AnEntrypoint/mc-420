@@ -7,6 +7,13 @@ const { pressTimes } = require('../press-times.cjs');
 
 const SHIFT = 0x62;
 const SYNTH_BUTTON = 69;
+const LIVE_BUTTON = 64;
+const SHELF_FAMILY_PADS = [39, 31, 23, 15];
+const SOUNDS_IN_A_FAMILY = 16;
+const SHELF_ROWS = 4;
+const FIRST_SOUND_NUMBER = 25;
+const PSYDUB_DEEP_REST = FIRST_SOUND_NUMBER + SOUNDS_IN_A_FAMILY + 1;
+const NOT_ON_THE_SHELF = 0xff;
 const INPUT_PADS = [14, 22];
 const LEVEL_KNOB = 48;
 const CLOCK_PLAYER_INPUT = 1;
@@ -164,6 +171,19 @@ class BorrowedRig {
   }
 
   pluckSynth() { return this.turnSynth({ CONTOUR: 0, SPACE: 0 }); }
+
+  async chooseShelfSound(number) {
+    const page = await openPage(this.host).catch((e) => { throw new Error('the synth sound cannot be read (' + e.message + '): not choosing one'); });
+    try {
+      const dials = await synthDials(page);
+      if (!dials) throw new Error('the synth dials cannot be read: not choosing a sound');
+      const was = page.chosenSound();
+      if (was === number) return;
+      if (was === NOT_ON_THE_SHELF) throw new Error('the chosen synth sound is not on the shelf and could not be chosen again: not choosing another');
+      this.note({ sound: was, dials });
+      if (!(await pickShelfSound(page, (bytes) => this.send(bytes), number))) throw new Error('the synth sound did not arrive');
+    } finally { page.close(); }
+  }
 
   async turnSynth(to) {
     const page = await openPage(this.host).catch((e) => { throw new Error('the synth dials cannot be read (' + e.message + '): not turning them'); });
@@ -374,6 +394,41 @@ async function stationsBack(host, sock, start, turned) {
   return wrong;
 }
 
+async function shown(reached, ms = 3000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(LOOK_EVERY_MS)) if (reached()) return true;
+  return reached();
+}
+
+async function pickShelfSound(page, send, number) {
+  const at = number - FIRST_SOUND_NUMBER;
+  const family = Math.floor(at / SOUNDS_IN_A_FAMILY), place = at % SOUNDS_IN_A_FAMILY;
+  const pad = loopPad((SHELF_ROWS - Math.floor(place / LOOPS_IN_A_ROW)) * LOOPS_IN_A_ROW + place % LOOPS_IN_A_ROW);
+  const press = async (note) => {
+    send([0x90, note, 127]);
+    await sleep(60);
+    send([0x80, note, 0]);
+    await sleep(60);
+  };
+  send([0x90, LIVE_BUTTON, 127]);
+  try {
+    if (!(await shown(() => page.shelfFamily() !== NOT_ON_THE_SHELF))) return false;
+    await press(SHELF_FAMILY_PADS[family]);
+    if (!(await shown(() => page.shelfFamily() === family))) return false;
+    await press(pad);
+    return await shown(() => page.chosenSound() === number);
+  } finally { send([0x80, LIVE_BUTTON, 0]); }
+}
+
+async function soundBack(host, sock, number) {
+  const page = await openPage(host).catch(() => null);
+  if (!page) return 'the synth sound cannot be read back';
+  try {
+    await synthDials(page);
+    if (page.chosenSound() === number) return null;
+    return (await pickShelfSound(page, (bytes) => sock.write(Buffer.from(bytes)), number)) ? null : 'the synth sound is not the one that was chosen';
+  } finally { page.close(); }
+}
+
 async function synthDials(page) {
   for (const end = Date.now() + 5000; Date.now() < end; await sleep(LOOK_EVERY_MS)) if (page.dialPage() === SYNTH_DIAL_PAGE) { await sleep(FRESH_FRAME_MS); return SYNTH_DIALS.map(({ dial }) => page.dial(dial)); }
   return null;
@@ -465,6 +520,8 @@ async function putBack(journal, host) {
   for (const off of heldNotes(entries)) sock.write(Buffer.from(off));
   await sleep(300);
   const synthTurned = entries.find((e) => e.dials);
+  const chosen = entries.find((e) => e.sound !== undefined);
+  const soundWrong = chosen ? await soundBack(host, sock, chosen.sound) : null;
   const dialsWrong = synthTurned ? await dialsBack(host, sock, synthTurned.dials, synthGesture) : null;
   const station = entries.find((e) => e.station !== undefined);
   const wrong = station ? await stationsBack(host, sock, station.station, entries.filter((e) => e.turned).map((e) => e.turned)) : [];
@@ -485,6 +542,7 @@ async function putBack(journal, host) {
     for (let k = 0; touched && k < ATTEMPTS && (s = (await status(host)) || s).input_recordable[input] !== before.inputs[input]; k++) await press(pad);
     if (touched && s.input_recordable[input] !== before.inputs[input]) wrong.push('input ' + (input + 1) + ' is not as it was');
   }
+  if (soundWrong) wrong.push(soundWrong);
   if (dialsWrong) wrong.push(dialsWrong);
   const synthTouched = Boolean(synthTurned) || entries.some((e) => e.b && e.b[0] === 0x90 && e.b[1] === SYNTH_BUTTON);
   for (let k = 0; synthTouched && k < ATTEMPTS && (s = (await status(host)) || s).synth.engaged !== before.synth; k++) await synthGesture();
@@ -504,4 +562,4 @@ if (require.main === module && process.argv[2] === '--put-back') {
   });
 }
 
-module.exports = { START_STOP_PAD, CLOCK_PLAYER_INPUT, QUARTER_LEVEL, BorrowedRig, ask, status, connect, tapStartStop, clockPlayerStill, NOT_STOPPED, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };
+module.exports = { PSYDUB_DEEP_REST, START_STOP_PAD, CLOCK_PLAYER_INPUT, QUARTER_LEVEL, BorrowedRig, ask, status, connect, tapStartStop, clockPlayerStill, NOT_STOPPED, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };

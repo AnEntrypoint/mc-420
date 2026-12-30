@@ -52,6 +52,13 @@ function dialsTake(name, { noEffect = null, forgets = false, meta } = {}) {
   }, meta);
 }
 
+function loudened(dir) {
+  const bytes = fs.readFileSync(path.join(dir, 'cap.wav'));
+  for (let at = 44; at < bytes.length; at += 8) bytes.writeInt32LE(Math.max(-(2 ** 31), Math.min(2 ** 31 - 1, bytes.readInt32LE(at) * 80)), at);
+  fs.writeFileSync(path.join(dir, 'cap.wav'), bytes);
+  return dir;
+}
+
 function undoTake(name, offMs = 0, ticks = false) {
   const short = { loop: 0, lengthMs: P / 4, notes: [{ note: 50, at: 80 }] };
   const long = { loop: 1, lengthMs: P, notes: [{ note: 63, at: 350 }, { note: 70, at: 1850 }, { note: 77, at: 2600 }] };
@@ -75,6 +82,10 @@ for (const dial of DIALS) {
 const forgot = (judgeDials(dialsTake('forgets', { forgets: true })).rows || []).filter((r) => !r.good);
 expect('one loop that loses its move is found', forgot.length > 0 && forgot.every((r) => r.loop === 8), forgot);
 expect('a recording that lost audio is not measured', judgeDials(dialsTake('lost', { meta: { overruns: 1 } })).verdict === 'NOT_MEASURED');
+const ceiling = judgeDials(loudened(dialsTake('loud')));
+expect('a recording that reaches the ceiling of its input is not measured', ceiling.verdict === 'NOT_MEASURED' && /ceiling/.test(ceiling.why), ceiling);
+const digital = judgeDials(loudened(dialsTake('loud-digital', { meta: { source: 'alsa_input.usb-aloop_aloop_looper' } })));
+expect('the digital output has no input ceiling', digital.verdict === 'MEASURED', digital);
 const back = judgeUndo(undoTake('undo'));
 expect('a long loop that comes back in its place is heard so', back.rows.every((r) => r.good), back.rows);
 const ticked = judgeUndo(undoTake('undo-tick', 0, true)).rows.filter((r) => !r.good);

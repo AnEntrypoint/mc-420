@@ -168,6 +168,10 @@ lab_door() {
   if [ "$1" = open ]; then touch /run/aloop/lab-keyboard; else rm -f /run/aloop/lab-keyboard; fi
 }
 
+hold_restarts() { echo "$(($(cut -d. -f1 /proc/uptime) + $1)) $2" > /run/aloop/restart-held; }
+
+let_restarts() { rm -f /run/aloop/restart-held; }
+
 base_again() { rc-service aloop restart > /dev/null; }
 
 pinned_to() {

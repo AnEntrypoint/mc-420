@@ -1,11 +1,13 @@
 'use strict';
 
-const FRAME_BYTES = 482;
+const FRAME_BYTES = 2048;
 const FULL_FRAME = 0;
 const FRAME_CHANGES = 1;
 const CLOCK_ANSWER = 2;
 const DIAL_PAGE_AT = 91;
 const DIALS_AT = 104;
+const SHELF_FAMILY_AT = 535;
+const CHOSEN_SOUND_AT = 798;
 const PING_EVERY_MS = 200;
 const KEPT_PINGS = 150;
 const DRIFT_US_PER_MS = 0.03;
@@ -59,6 +61,8 @@ class Page {
 
   dial(index) { return this.frame.readUInt16LE(DIALS_AT + index * 2) / 65535; }
   dialPage() { return this.arrived ? this.frame[DIAL_PAGE_AT] : null; }
+  shelfFamily() { return this.frame[SHELF_FAMILY_AT]; }
+  chosenSound() { return this.frame[CHOSEN_SOUND_AT]; }
 
   phraseBeatAt(at) {
     if (!this.pings.length || !this.history.length) return null;

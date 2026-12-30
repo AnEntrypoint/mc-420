@@ -57,6 +57,8 @@ function onsetsInTake(dir, hz) {
   return { onsets: onsetsOf(samples, bytes.readUInt32LE(24), hz).map((ms) => origin + ms), lostAudio: Math.max(...origins) - Math.min(...origins) > 3 || meta.overruns > 0 };
 }
 
+const INPUT_CEILING_DBFS = -3;
+
 function samplesInTake(dir) {
   const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
   const bytes = fs.readFileSync(path.join(dir, 'cap.wav'));
@@ -66,7 +68,12 @@ function samplesInTake(dir) {
   const origins = meta.captureClock.map((c) => c.origin);
   const sameSamplesAsTheMc420 = /aloop_looper/.test(meta.source || '');
   const apart = sameSamplesAsTheMc420 ? Math.max(0, ...origins.slice(1).map((o, k) => Math.abs(o - origins[k]))) : Math.max(...origins) - Math.min(...origins);
-  return { samples, rate, origin: origins.length ? quantile(origins, 0.5) : null, lostAudio: !origins.length || apart > 3 || meta.overruns > 0 };
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+  const peakDbfs = 20 * Math.log10(Math.max(peak, 1e-9));
+  const atTheCeiling = !sameSamplesAsTheMc420 && peakDbfs >= INPUT_CEILING_DBFS
+    ? 'the recording input reaches its ceiling, peak ' + peakDbfs.toFixed(1) + ' dBFS: turn its gain down' : null;
+  return { samples, rate, origin: origins.length ? quantile(origins, 0.5) : null, lostAudio: !origins.length || apart > 3 || meta.overruns > 0, atTheCeiling };
 }
 
 function sharpestBend(samples, from, to) {

@@ -508,6 +508,9 @@ BOOTDONE
   fi
 
   cp "$ROOT/tools/netboot/etc/init.d/aloop" "$OVL/etc/init.d/aloop"
+  mkdir -p "$OVL/usr/local/sbin"
+  cp "$ROOT/tools/netboot/etc/restart-guard" "$OVL/usr/local/sbin/reboot"
+  chmod 755 "$OVL/usr/local/sbin/reboot"
   cat > "$OVL/etc/init.d/autoap" <<'SVC'
 #!/sbin/openrc-run
 name="autoap"

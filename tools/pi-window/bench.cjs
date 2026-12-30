@@ -115,6 +115,7 @@ class BenchRun {
     const restarted = this.last && (audio < this.last.audio || s.midi.events < this.last.events);
     this.last = { audio, events: s.midi.events };
     if (restarted) {
+      this.holdRestarts();
       this.restarts = (this.restarts || 0) + 1;
       this.settledAt = Date.now() + this.cfg.settleMs;
       if (this.current && this.current.plan.kind !== 'aloop' && this.current.plan.kind !== 'board') this.current.expect('aloop keeps running', 'it restarted by itself', false, 'no restart');
@@ -124,6 +125,16 @@ class BenchRun {
     this.surplusBefore = own > this.hands;
     const master = s.audio_peak ? s.audio_peak.master : 0;
     if (master >= LOUDEST_MASTER && this.current && this.current.plan.kind !== 'read') this.current.end(new NotMeasured('the output reached ' + master + ' with ' + s.audio_peak.in + ' at the input, louder than the ' + LOUDEST_MASTER + ' allowed'));
+  }
+
+  holder() { return this.cfg.lock === 'held' ? process.env.PI_LOCK_HOLDER || HOLDER : HOLDER; }
+
+  async askIfItAnswers(name, args) {
+    try { await this.shell.ask(name, args); } catch {}
+  }
+
+  async holdRestarts() {
+    if (this.holdSeconds) await this.askIfItAnswers('hold_restarts', [this.holdSeconds, this.holder()]);
   }
 
   tapStartStop(times) { return tapStartStop(this.cfg.host, times); }
@@ -227,7 +238,9 @@ class BenchRun {
       if (!(await status(this.cfg.host))) this.stop('the MC-420 does not answer', EXIT.refused);
       for (const end = Date.now() + this.cfg.idleSeconds * 1000; Date.now() < end && !this.stopped;) await pause(100);
       if (!this.stopped) await this.refreshToken();
+      if (!this.stopped) this.holdSeconds = minutes * 60;
       for (const plan of plans) {
+        if (!this.stopped) await this.holdRestarts();
         const began = Date.now();
         if (!this.stopped) this.say(new Date().toISOString().slice(11, 19) + ' ' + plan.id + ': ' + plan.what);
         const result = this.stopped ? { state: 'SKIPPED', why: 'stopped before it', rows: [] } : await this.runStep(plan).catch((e) => ({ state: 'FAIL', why: e.message, rows: [] }));
@@ -240,6 +253,7 @@ class BenchRun {
     } finally {
       this.done = true;
       await watching;
+      if (this.holdSeconds && this.cfg.lock !== 'held') await this.askIfItAnswers('let_restarts');
       await Promise.resolve(this.shell.close());
       if (this.cfg.lock !== 'held') {
         lock.release(HOLDER, { file: this.cfg.lockFile });
