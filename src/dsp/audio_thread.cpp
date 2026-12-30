@@ -753,7 +753,11 @@ static void* worker(void*) {
         fprintf(stderr, "[audio] stereo_out=1 needs 4 playback channels, device has %d -- falling back to master/cue\n", playCh);
 #endif
 
-    std::vector<int16_t> otgBuf((size_t)N * wireCh, 0);
+    std::vector<int16_t> otgBuf((size_t)(N + 1) * wireCh, 0);
+    std::vector<float> mirrorStretched((size_t)N + 1, 0.0f);
+    float mirrorBefore = 0.0f;
+    int mirrorFrames = N;
+    long mirrorRingFrames = 0;
     std::vector<float> fin((size_t)N, 0.0f), fout((size_t)N, 0.0f);
     std::vector<float> prevLoopSum((size_t)N, 0.0f);
     std::vector<float> prevFiltOut((size_t)N, 0.0f);
@@ -1089,6 +1093,7 @@ static void* worker(void*) {
                 snd_pcm_sw_params_set_avail_min(otgPlay, osw, otgPeriod);
                 snd_pcm_sw_params(otgPlay, osw);
                 snd_pcm_prepare(otgPlay);
+                mirrorRingFrames = (long)otgBufFrames;
                 otgReady = true;
             }
         }
@@ -1260,6 +1265,7 @@ static void* worker(void*) {
         aloop::SoftKneeCounts cueKnee;
         aloop::SoftKneeCounts usbKnee;
         aloop::MirrorWriteBackoff mirrorBackoff;
+        aloop::MirrorPace mirrorPace(mirrorRingFrames);
         while (g_running.load()) {
             std::atomic<uint64_t>& loopCount = audioLoopCount();
             loopCount.store(loopCount.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
@@ -2263,7 +2269,17 @@ static void* worker(void*) {
                         g_debugTap.push(master[i], synthBuf[(size_t)i], rawLoopSum[(size_t)i] * loopDirectGateNow * gain[i], inputFxOut[(size_t)i] * gain[i]);
                 }
                 aloop::interleaveOutput(master, stereoOut ? master : cue, cue, playFloat.data(), N, playCh);
-                if (otgReady && usbHostListens) aloop::mirrorToInt16(master, otgBuf.data(), N, wireCh);
+                if (otgReady && usbHostListens) {
+                    const snd_pcm_sframes_t room = snd_pcm_avail_update(otgPlay);
+                    mirrorFrames = room >= 0 ? mirrorPace.framesFor(N, mirrorRingFrames - (long)room) : N;
+                    const float* mirrored = master;
+                    if (mirrorFrames != N) {
+                        aloop::stretchBlock(master, mirrorBefore, N, mirrorStretched.data(), mirrorFrames);
+                        mirrored = mirrorStretched.data();
+                    }
+                    aloop::mirrorToInt16(mirrored, otgBuf.data(), mirrorFrames, wireCh);
+                }
+                mirrorBefore = master[N - 1];
                 g_telem.outPeak = cuePeak;
                 g_telem.masterPeak = masterPeak;
                 bool playing = false;
@@ -2424,11 +2440,11 @@ static void* worker(void*) {
             }
 
             if (otgReady && usbHostListens && mirrorBackoff.shouldWrite()) {
-                const snd_pcm_sframes_t ow = snd_pcm_writei(otgPlay, otgBuf.data(), N);
+                const snd_pcm_sframes_t ow = snd_pcm_writei(otgPlay, otgBuf.data(), mirrorFrames);
                 if (ow >= 0) mirrorBackoff.wrote();
                 else if (ow == -EAGAIN) mirrorBackoff.refused();
                 else snd_pcm_recover(otgPlay, (int)ow, 1);
-                if (ow != (snd_pcm_sframes_t)N) g_telem.mirrorLostBlocks++;
+                if (ow != (snd_pcm_sframes_t)mirrorFrames) g_telem.mirrorLostBlocks++;
                 g_telem.mirrorBackingOff = mirrorBackoff.backingOff();
             }
             {

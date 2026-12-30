@@ -35,7 +35,7 @@ const PLUCK_KEEPS = 0.4;
 const NEAR_A_SINE = { CONTOUR: 0, SPACE: 0, CUTOFF: 0.25 };
 const LEVEL_DIAL = 0;
 const LOOP_STANDS_AT = 52;
-const LOOP_STANDS_AT_FOR_THE_SCARLETT = 24;
+const LOOP_STANDS_AT_FOR_THE_SCARLETT = 30;
 const DIALS = {
   FILTER: { dial: 1, rest: 64, far: 0, moves: true },
   DELAY: { dial: 2, rest: 0, far: 100 },

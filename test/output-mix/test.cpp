@@ -161,9 +161,54 @@ static void mirrorBackoffHolds() {
     check(resumed == 100 && !backoff.backingOff(), "a mirror that takes a write again is written every block", resumed, 0, 0);
 }
 
+static void mirrorPaceHolds() {
+    constexpr int n = 64, buffer = 1024;
+    for (const double drift : { -200e-6, -11e-6, 11e-6, 200e-6 }) {
+        for (const bool paced : { false, true }) {
+            aloop::MirrorPace pace(buffer);
+            double queued = 256.0;
+            int lost = 0, corrections = 0, sinceLast = 1000, closest = 1000;
+            for (int block = 0; block < 750 * 600; block++) {
+                const int frames = paced ? pace.framesFor(n, (long)queued) : n;
+                if (frames != n) {
+                    corrections++;
+                    closest = std::min(closest, sinceLast);
+                    sinceLast = 0;
+                }
+                sinceLast++;
+                if (queued + frames > buffer) lost++;
+                else queued += frames;
+                queued -= n * (1.0 + drift);
+                if (queued < 0.0) { lost++; queued = 0.0; }
+            }
+            if (paced) {
+                check(lost == 0, "a paced mirror loses nothing to a host whose clock differs", lost, (int)(drift * 1e6), corrections);
+                check(closest >= aloop::MirrorPace::kBlocksBetweenCorrections - 1 && std::abs(queued - buffer / 2) < 4 * n, "it corrects rarely and holds the ring near half", closest, (int)queued, (int)(drift * 1e6));
+            } else if (std::fabs(drift) > 100e-6) {
+                check(lost > 0, "[negative-control] an unpaced mirror loses blocks", lost, (int)(drift * 1e6), 0);
+            }
+        }
+    }
+    float x[n], out[n + 1];
+    for (int i = 0; i < n; i++) x[i] = 0.5f * std::sin(0.034f * (float)(i + 1));
+    for (const int frames : { n - 1, n, n + 1 }) {
+        aloop::stretchBlock(x, 0.0f, n, out, frames);
+        double bend = 0.0, before = 0.0, last = 0.0;
+        for (int i = 0; i < frames; i++) {
+            if (i > 0) bend = std::max(bend, std::fabs((double)out[i] - 2.0 * before + last));
+            last = before;
+            before = out[i];
+        }
+        check(bend < 0.5 * 0.034 * 0.034 * 2.0 + 0.5 * 0.034 / 32.0, "a stretched block has no step in it", frames, (int)(bend * 1e6), 0);
+        check(out[frames - 1] == x[n - 1], "a stretched block ends on the block's last sample", frames, 0, 0);
+        if (frames == n) check(std::memcmp(out, x, sizeof x) == 0, "a block of its own length is the same to the bit", frames, 0, 0);
+    }
+}
+
 int main() {
     softKneeHolds();
     mirrorBackoffHolds();
+    mirrorPaceHolds();
     std::mt19937 rng(420);
     const int sizes[] = { 32, 64, 128, 129, 256 };
     for (int n : sizes) {

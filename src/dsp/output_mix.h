@@ -115,6 +115,36 @@ private:
     uint32_t m_blocksSinceTry = 0;
 };
 
+class MirrorPace {
+public:
+    static constexpr int kBlocksBetweenCorrections = 64;
+    static constexpr float kSmoothing = 1.0f / 256.0f;
+
+    explicit MirrorPace(long bufferFrames) : m_target((float)bufferFrames * 0.5f), m_queued((float)bufferFrames * 0.5f) {}
+
+    int framesFor(int n, long queued) {
+        m_queued += ((float)queued - m_queued) * kSmoothing;
+        if (++m_since < kBlocksBetweenCorrections) return n;
+        const int step = m_queued > m_target + (float)n ? -1 : m_queued < m_target - (float)n ? 1 : 0;
+        if (step != 0) m_since = 0;
+        return n + step;
+    }
+
+private:
+    float m_target, m_queued;
+    int m_since = 0;
+};
+
+inline void stretchBlock(const float* x, float before, int n, float* out, int frames) {
+    const float step = (float)n / (float)frames;
+    for (int i = 0; i < frames; i++) {
+        const float at = i + 1 == frames ? (float)(n - 1) : (float)(i + 1) * step - 1.0f;
+        const int k = (int)std::floor(at);
+        const float a = k < 0 ? before : x[k], b = x[k + 1 < n ? k + 1 : n - 1];
+        out[i] = a + (b - a) * (at - (float)k);
+    }
+}
+
 inline float absPeakBlock(const float* x, int n) {
     typedef float Lanes __attribute__((vector_size(16)));
     const Lanes zero = {0.0f, 0.0f, 0.0f, 0.0f};
