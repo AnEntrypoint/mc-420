@@ -42,7 +42,7 @@ Current rig: a netbooted Pi 4, `block_size = 64`; the Pi 3B+ boots from its own 
 - NEVER per-block `fprintf` on the audio path: rate tracks live audio, so silence hides it and the log fills the disk. (archive#per-block-fprintf)
 - Telemetry QUERY-ONLY: UDP `status` -> `<device-ip>:4445` -> JSON; no `/run/aloop/telemetry.json`; field list in `src/control/telemetry.cpp`, never cache it. `core_busy` UNDERCOUNTS (only `compute()`): cross-check `/proc/<tid>/stat` vs `/proc/uptime`. Zone pins are invisible: `g_telem.recordedBeats` reads ParamStore, pins write Faust ZONE POINTERS. The Pi clock is UNSET: cross-device log correlation needs an offset.
 - Shared tree, one writer per path: before editing, `await gm.writer_lock({ paths, owner, label })` in a gm `run_code` body, and `gm.writer_unlock({ owner })` on commit. It refuses a path (or its parent or child) that a live owner holds, and takes over a lock idle for 15 minutes or whose process is gone; a refused lock = verify read-only. Commit by explicit path, push by full sha; a non-`main` branch at a git step is a residual. Never `git reset --hard` without echoing the target path in the same command.
-- Branches consolidate onto `main`, then delete (local + remote) once `git log main..<branch>` is empty; never delete `origin/gh-pages`.
+- Branches consolidate onto `main`, then delete (local + remote) once `git log main..<branch>` is empty; never delete `origin/gh-pages` or `origin/films` (the films of `docs/videos.html`, kept off `main` so that no other job fetches them; `pages.yml` brings them to the site).
 
 # Device, image and boot
 
