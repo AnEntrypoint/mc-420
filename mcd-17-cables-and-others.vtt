@@ -1,0 +1,297 @@
+WEBVTT
+
+00:00:05.073 --> 00:00:08.359
+Everything you’ve seen so far
+came out of the box itself.
+
+00:00:08.359 --> 00:00:11.078
+This last lesson is about
+the things around it:
+
+00:00:11.078 --> 00:00:13.288
+cables, other keyboards, the web page,
+
+00:00:13.288 --> 00:00:15.497
+and what to do when something’s wrong.
+
+00:00:15.497 --> 00:00:17.764
+There, I can only show you the buttons.
+
+00:00:17.764 --> 00:00:20.148
+The rest I tell you, from the manual.
+
+00:00:20.656 --> 00:00:21.709
+Start like this.
+
+00:00:21.709 --> 00:00:23.813
+The pad controller goes into USB.
+
+00:00:23.813 --> 00:00:25.175
+Your sound card, too.
+
+00:00:25.175 --> 00:00:29.198
+The instrument goes into input
+one, a microphone into input two.
+
+00:00:29.198 --> 00:00:33.903
+The left output goes to the speakers,
+and the right one to your headphones.
+
+00:00:33.903 --> 00:00:34.893
+Then the power.
+
+00:00:34.893 --> 00:00:37.417
+When the lights come on, it’s ready.
+
+00:00:37.973 --> 00:00:41.185
+Before the first loop, you
+can set the tempo yourself.
+
+00:00:41.185 --> 00:00:42.236
+Clear everything.
+
+00:00:42.236 --> 00:00:44.863
+Hold SHIFT, and tap the
+beat pad four times,
+
+00:00:44.863 --> 00:00:45.330
+evenly.
+
+00:00:45.330 --> 00:00:48.191
+Your first loop is then
+counted near that tempo.
+
+00:00:48.191 --> 00:00:51.820
+As soon as there’s a loop, the
+tempo belongs to the loop.
+
+00:00:52.368 --> 00:00:54.720
+Or hold the beat pad, and turn dial one.
+
+00:00:54.720 --> 00:00:57.186
+That’s from sixty to a hundred and eighty.
+
+00:00:57.186 --> 00:00:59.505
+The light shows you how fast it is.
+
+00:01:01.038 --> 00:01:03.274
+The box sends its clock to everything
+
+00:01:03.274 --> 00:01:05.863
+that’s plugged into USB
+and understands it.
+
+00:01:05.863 --> 00:01:10.099
+A K O two, for example, starts on the
+beat when your first loop closes.
+
+00:01:10.099 --> 00:01:13.453
+And two of these boxes, or a
+computer with Ableton Link,
+
+00:01:13.453 --> 00:01:15.689
+find a common tempo over the network.
+
+00:01:15.689 --> 00:01:18.990
+I have none of them here,
+so please try it at home.
+
+00:01:19.539 --> 00:01:21.737
+It doesn’t have to be this controller.
+
+00:01:21.737 --> 00:01:22.865
+The box knows many.
+
+00:01:22.865 --> 00:01:26.586
+On a grid of eight by eight, the
+lower five rows are exactly what
+
+00:01:26.586 --> 00:01:27.375
+you see here.
+
+00:01:27.375 --> 00:01:30.025
+The row above has SHIFT
+and the other buttons,
+
+00:01:30.025 --> 00:01:31.829
+and the top two are a keyboard.
+
+00:01:31.829 --> 00:01:34.986
+But only some of them have
+been tried on real hardware.
+
+00:01:34.986 --> 00:01:36.695
+The list says which ones.
+
+00:01:37.242 --> 00:01:40.771
+An SMK keyboard with our program
+on it is more than keys.
+
+00:01:40.771 --> 00:01:44.056
+A tap on its Bluetooth button
+hands all of its knobs,
+
+00:01:44.056 --> 00:01:45.881
+faders, and pads to this box.
+
+00:01:45.881 --> 00:01:49.897
+Loops on the pads, levels on the
+faders, and names on its screen.
+
+00:01:49.897 --> 00:01:51.844
+The buttons keep their meaning:
+
+00:01:51.844 --> 00:01:53.970
+what’s REC there, is REC here.
+
+00:01:54.520 --> 00:01:57.588
+To find a keyboard over
+the air, hold SHIFT first,
+
+00:01:57.588 --> 00:01:58.490
+and then AUTO.
+
+00:01:58.490 --> 00:02:00.776
+After one second, the light is green.
+
+00:02:00.776 --> 00:02:02.100
+That wakes the Wi-Fi.
+
+00:02:02.100 --> 00:02:05.468
+Keep holding, and after three
+seconds it blinks yellow.
+
+00:02:05.468 --> 00:02:07.453
+Now it’s looking for a keyboard.
+
+00:02:07.453 --> 00:02:10.335
+Green means found, red
+means nothing there.
+
+00:02:10.840 --> 00:02:13.171
+The box also has a web page of its own.
+
+00:02:13.171 --> 00:02:16.026
+There you see all loops,
+load your performances,
+
+00:02:16.026 --> 00:02:18.532
+name them, pick any of the synth’s sounds,
+
+00:02:18.532 --> 00:02:20.688
+and give other keyboards their jobs.
+
+00:02:20.688 --> 00:02:24.592
+Dangerous things, like clear and
+delete, need half a second there.
+
+00:02:24.592 --> 00:02:27.695
+And please change its
+password on the first day.
+
+00:02:28.237 --> 00:02:31.112
+Plug in a monitor, and it
+shows what’s going on:
+
+00:02:31.112 --> 00:02:33.986
+recording or playing,
+which beat, and the tempo.
+
+00:02:33.986 --> 00:02:36.332
+And if something’s wrong, it says what.
+
+00:02:36.332 --> 00:02:39.793
+No audio, memory full, or too
+much work for the processor.
+
+00:02:39.793 --> 00:02:42.335
+You don’t have to set anything for it.
+
+00:02:42.871 --> 00:02:44.064
+And now the rescue.
+
+00:02:44.064 --> 00:02:45.138
+You hear nothing?
+
+00:02:45.138 --> 00:02:46.868
+Three things, in this order.
+
+00:02:46.868 --> 00:02:48.181
+Is the input pad lit?
+
+00:02:48.181 --> 00:02:50.984
+Is the curtain closed,
+with SHIFT and SUSTAIN?
+
+00:02:50.984 --> 00:02:52.953
+And did somebody press STOP ALL?
+
+00:02:52.953 --> 00:02:55.151
+One of the three, nearly always.
+
+00:02:55.712 --> 00:02:58.034
+It sounds strange, and you don’t know why?
+
+00:02:58.034 --> 00:02:59.979
+Hold SHIFT and DUB, for one second.
+
+00:02:59.979 --> 00:03:02.949
+All effects are at their
+base, all movements are gone,
+
+00:03:02.949 --> 00:03:04.191
+and the loops play on.
+
+00:03:04.191 --> 00:03:07.147
+I’ll break something first,
+and then I repair it.
+
+00:03:25.081 --> 00:03:26.210
+Everything is gone?
+
+00:03:26.210 --> 00:03:28.918
+SHIFT and PLAY, before
+you touch anything else.
+
+00:03:28.918 --> 00:03:30.385
+And if the power was cut:
+
+00:03:30.385 --> 00:03:33.206
+it tries to bring your
+loops back when it starts.
+
+00:03:33.206 --> 00:03:35.989
+But only a saved
+performance is really safe.
+
+00:03:44.577 --> 00:03:46.267
+Before a show, do four things.
+
+00:03:46.267 --> 00:03:48.719
+Play your loudest note,
+and check the input.
+
+00:03:48.719 --> 00:03:52.533
+Save one performance, and load it
+again, so you know the stick works.
+
+00:03:52.533 --> 00:03:55.694
+Tape over the PLAY button, or
+tell yourself what it does.
+
+00:03:55.694 --> 00:04:00.134
+And have one loop ready, for the moment
+when you don’t know what comes next.
+
+00:04:00.680 --> 00:04:02.008
+And that’s the whole box.
+
+00:04:02.008 --> 00:04:03.591
+You don’t need to know it all.
+
+00:04:03.591 --> 00:04:06.553
+Take the one lesson that made
+you smile, and do it again,
+
+00:04:06.553 --> 00:04:07.912
+with your own sounds.
