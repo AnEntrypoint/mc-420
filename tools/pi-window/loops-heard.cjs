@@ -19,7 +19,7 @@ const db = (x) => 20 * Math.log10(Math.max(x, TINY));
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const round = (v, digits = 1) => Number(v.toFixed(digits));
 
-const TAIL_UNDER_ITS_STROKE_DB = 46;
+const TAIL_UNDER_ITS_STROKE_DB = 66;
 const soundsOn = (now, rest) => Math.min(now.gap - rest.gap, now.gap - now.tone + TAIL_UNDER_ITS_STROKE_DB);
 
 const HEARD = {
@@ -116,6 +116,7 @@ function judgeDials(dir) {
   const take = samplesInTake(dir);
   if (take.lostAudio) return { verdict: 'NOT_MEASURED', why: 'the recorder lost audio' };
   if (take.atTheCeiling) return { verdict: 'NOT_MEASURED', why: take.atTheCeiling };
+  if (plan.lostByTheMirror) return { verdict: 'NOT_MEASURED', why: 'the digital output lost ' + plan.lostByTheMirror + ' blocks of audio' };
   const tones = new Tones(take);
   const stage = (name) => plan.stages.find((s) => s.name === name);
   const rest = stage('rest'), rows = [];
@@ -173,6 +174,7 @@ function judgeUndo(dir) {
   const take = samplesInTake(dir);
   if (take.lostAudio) return { verdict: 'NOT_MEASURED', why: 'the recorder lost audio' };
   if (take.atTheCeiling) return { verdict: 'NOT_MEASURED', why: take.atTheCeiling };
+  if (plan.lostByTheMirror) return { verdict: 'NOT_MEASURED', why: 'the digital output lost ' + plan.lostByTheMirror + ' blocks of audio' };
   const tones = new Tones(take), P = Math.round(plan.periodMs), zero = plan.stages[0].from;
   const [short, long] = plan.loops;
   const folded = (s, loop) => {

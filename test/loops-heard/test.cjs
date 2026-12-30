@@ -33,11 +33,11 @@ const MOVING = ['FILTER', 'PITCH', 'DECAY', 'DRIVE', 'START'];
 const groups = (names) => names.map((name, n) => ({ name, loops: Array.from({ length: 20 }, (_, l) => l).filter((l) => l % names.length === n) }));
 const loops = Array.from({ length: 20 }, (_, loop) => ({ loop, lengthMs: P, notes: [0, 2000].map((half) => ({ note: 60 + 2 * loop, at: half + 100 + (loop * 9 % 20) * 50 })) }));
 
-function dialsTake(name, { noEffect = null, forgets = false, meta } = {}) {
+function dialsTake(name, { noEffect = null, forgets = false, meta, lost = 0 } = {}) {
   const passes = { rest: 4, 'whole loop': 4, 'back at rest': 4, moves: 6, 'moves later': 6 };
   let pass = 1;
   const stages = Object.entries(passes).map(([stageName, n]) => { const s = { name: stageName, from: ORIGIN + pass * P, passes: n, xruns: 0, gaps: 0, late: 0, core: [], groups: groups(/moves/.test(stageName) ? MOVING : DIALS) }; s.pass = pass; pass += n + 1; return s; });
-  const plan = { loops, stages, clearedAt: ORIGIN + (pass + 0.1) * P, contentAfterClear: 0 };
+  const plan = { loops, stages, clearedAt: ORIGIN + (pass + 0.1) * P, contentAfterClear: 0, lostByTheMirror: lost };
   return written(name, plan, Math.ceil((pass + 1) * P / 1000), (tone) => {
     for (const s of stages) for (let p = 0; p < s.passes; p++) for (const { loop, notes } of loops) for (const [stroke, { note, at }] of notes.entries()) {
       const dial = s.groups.find((g) => g.loops.includes(loop)).name;
@@ -114,6 +114,27 @@ expect('a clear of a sounding take is not a cut to silence', plainCut && plainCu
 expect('a planted cut to silence at the clear is found', plantedCut && plantedCut.dropDb < CUT_DROP_DB, plantedCut);
 const nullCut = cutAt(steadyTake('clear-null', 100, 48), clearAt, 2900, 1000);
 expect('a 1 ms null that comes back at once is not a cut to silence', nullCut && nullCut.dropDb > CUT_DROP_DB, nullCut);
+
+function fadedTake(name, samples) {
+  const dir = steadyTake(name);
+  const bytes = fs.readFileSync(path.join(dir, 'cap.wav'));
+  const from = 44 + Math.round((clearAt + 100 - ORIGIN) * RATE / 1000) * 8;
+  for (let at = from, i = 0; at < bytes.length; at += 8, i++) bytes.writeInt32LE(Math.round(bytes.readInt32LE(at) * Math.max(0, 1 - i / samples)), at);
+  fs.writeFileSync(path.join(dir, 'cap.wav'), bytes);
+  return dir;
+}
+const faded = cutAt(fadedTake('clear-faded', 240), clearAt, 2900, 1000);
+expect('a wipe that fades to silence over 5 ms is not a cut', faded && faded.dropDb > CUT_DROP_DB, faded);
+const stopped = cutAt(fadedTake('clear-stopped', 1), clearAt, 2900, 1000);
+expect('a sound that stops dead is a cut', stopped && stopped.dropDb < CUT_DROP_DB, stopped);
+const slotted = dialsTake('loud-outside');
+{
+  const bytes = fs.readFileSync(path.join(slotted, 'cap.wav'));
+  bytes.writeInt32LE(2 ** 31 - 1, 44 + 100 * 8);
+  fs.writeFileSync(path.join(slotted, 'cap.wav'), bytes);
+}
+expect('a peak outside what is listened to does not throw the take away', judgeDials(slotted).verdict === 'MEASURED', judgeDials(slotted).why);
+expect('a digital take that lost blocks is not measured', /lost 3 blocks/.test(judgeDials(dialsTake('lost-blocks', { lost: 3 })).why || ''));
 
 const { takeByEar } = require('../../tools/pi-window/bench-steps.cjs');
 async function retaken(dir) {

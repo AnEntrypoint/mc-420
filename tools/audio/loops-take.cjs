@@ -24,7 +24,7 @@ const LOOPS = 20;
 const LOWEST_NOTE = 60;
 const NOTES_APART = 2;
 const SLOT_MS = 50;
-const SLOTS_BETWEEN_NEIGHBOURS = 9;
+const SLOT_OF_LOOP = [17, 5, 10, 15, 1, 6, 11, 16, 2, 7, 12, 18, 4, 9, 14, 19, 3, 8, 13, 0];
 const FIRST_SLOT_MS = 100;
 const HELD_MS = 250;
 const LISTEN_PASSES = 4;
@@ -34,6 +34,7 @@ const HAND_MOVES_EVERY_MS = 60;
 const PLUCK_KEEPS = 0.4;
 const LEVEL_DIAL = 0;
 const LOOP_STANDS_AT = 52;
+const LOOP_STANDS_AT_FOR_THE_SCARLETT = 24;
 const DIALS = {
   FILTER: { dial: 1, rest: 64, far: 0, moves: true },
   DELAY: { dial: 2, rest: 0, far: 100 },
@@ -98,9 +99,10 @@ const DIALS = {
     console.log(name, JSON.stringify(plan.stages[plan.stages.length - 1]));
   };
 
-  const turnDown = (loop) => rig.setLoops([loop], LEVEL_DIAL, LOOP_STANDS_AT);
+  const standsAt = Number(opts.stands || (/aloop_looper/.test(target || '') ? LOOP_STANDS_AT : LOOP_STANDS_AT_FOR_THE_SCARLETT));
+  const turnDown = (loop) => rig.setLoops([loop], LEVEL_DIAL, standsAt);
   const dials = async () => {
-    const notesOf = (loop) => [0, LONG_MS / 2].map((half) => ({ note: LOWEST_NOTE + loop * NOTES_APART, at: half + FIRST_SLOT_MS + (loop * SLOTS_BETWEEN_NEIGHBOURS % LOOPS) * SLOT_MS }));
+    const notesOf = (loop) => [0, LONG_MS / 2].map((half) => ({ note: LOWEST_NOTE + loop * NOTES_APART, at: half + FIRST_SLOT_MS + SLOT_OF_LOOP[loop] * SLOT_MS }));
     await first(0, LONG_MS, notesOf(0));
     await turnDown(0);
     for (let loop = 1; loop < LOOPS; loop++) { await take(loop, notesOf(loop)); await turnDown(loop); }
@@ -155,6 +157,8 @@ const DIALS = {
     }
   };
 
+  const lostBlocks = async () => (await status(host)).audio_device.mirror_lost_blocks || 0;
+  const lostBefore = await lostBlocks();
   let failure = null;
   try {
     for (const pad of INPUT_PADS) { await rig.press(pad); await sleep(300); }
@@ -165,6 +169,7 @@ const DIALS = {
     await (opts.mode === 'dials' ? dials : undo)();
   } catch (e) { failure = e; }
   if (failure === null) { plan.clearedAt = now(); await rig.clearOwn(); await sleep(1500); plan.contentAfterClear = (await status(host)).loopers.content; }
+  plan.lostByTheMirror = /aloop_looper/.test(target || '') ? await lostBlocks() - lostBefore : 0;
   await capture.stop({ host, mode: opts.mode });
   fs.writeFileSync(path.join(out, 'plan.json'), JSON.stringify(plan, null, 1) + '\n');
   if (failure) console.log('STOPPED: ' + failure.message);
