@@ -15,7 +15,10 @@ const ALIVE_OVER_FLOOR_DB = 20;
 const A_CLICK_IS_LOUDER_BY_DB = 3;
 const TINY = 1e-9;
 const HARMONIC_OVER_NOISE_DB = 5;
-const TOO_NOISY = 'the recording is too noisy to judge the drive';
+const A_LEVEL_HOLDS_OVER_NOISE_DB = 25;
+const A_TAIL_IS_HEARD_OVER_A_FLOOR_DB = 60;
+const SOME_TAIL_DB = 3;
+const TOO_NOISY = 'the recording is too noisy to judge';
 const AN_UNDO_IS_HEARD_FROM_MS = -100, AN_UNDO_IS_HEARD_TO_MS = 900;
 const db = (x) => 20 * Math.log10(Math.max(x, TINY));
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
@@ -127,8 +130,14 @@ function judgeDials(dir) {
   const restOf = new Map(plan.loops.map(({ loop }) => [loop, strokes(tones, plan, rest, loop)]));
   const heard = (s, loop) => strokes(tones, plan, s, loop);
   const drowned = [];
-  const sayHeard = (loop, dial, what, value, good, now) => {
-    if (dial === 'DRIVE' && !good && now.third - now.thirdGap < HARMONIC_OVER_NOISE_DB) drowned.push(loop + 1);
+  const hides = {
+    DRIVE: (value, now) => now.third - now.thirdGap < HARMONIC_OVER_NOISE_DB,
+    DELAY: (value, now, was) => value >= SOME_TAIL_DB && was.tone - was.gap < A_TAIL_IS_HEARD_OVER_A_FLOOR_DB,
+    REVERB: (value, now, was) => value >= SOME_TAIL_DB && was.tone - was.gap < A_TAIL_IS_HEARD_OVER_A_FLOOR_DB,
+  };
+  const drown = (dial, loop) => drowned.push('the ' + dial.toLowerCase() + ' of loop ' + (loop + 1));
+  const sayHeard = (loop, dial, what, value, good, now, was) => {
+    if (!good && hides[dial] && hides[dial](value, now, was)) drown(dial, loop);
     say(loop, dial, what, value, good);
   };
   for (const { loop } of plan.loops) {
@@ -143,7 +152,7 @@ function judgeDials(dir) {
       continue;
     }
     const { what, of, good } = HEARD[g.name];
-    for (const stroke of [0, 1]) { const now = overPasses(heard(stage('whole loop'), loop), stroke), v = of(now, overPasses(restOf.get(loop), stroke)); sayHeard(loop, g.name, 'whole loop, stroke ' + (stroke + 1) + ': ' + what, v, good(v), now); }
+    for (const stroke of [0, 1]) { const now = overPasses(heard(stage('whole loop'), loop), stroke), v = of(now, overPasses(restOf.get(loop), stroke)); sayHeard(loop, g.name, 'whole loop, stroke ' + (stroke + 1) + ': ' + what, v, good(v), now, overPasses(restOf.get(loop), stroke)); }
   }
   for (const { loop } of plan.loops) {
     const back = heard(stage('back at rest'), loop);
@@ -157,12 +166,14 @@ function judgeDials(dir) {
     const [what, v, good] = g.name === 'START'
       ? ['its place is empty, dB', overPasses(now, 1).tone - overPasses(was, 1).tone, (x) => x <= -10]
       : [HEARD[g.name].what, HEARD[g.name].of(overPasses(now, 1), overPasses(was, 1)), HEARD[g.name].good];
-    sayHeard(loop, g.name, 'move: ' + what, v, good(v), overPasses(now, 1));
+    sayHeard(loop, g.name, 'move: ' + what, v, good(v), overPasses(now, 1), overPasses(was, 1));
     const keys = g.name === 'START' || g.name === 'FILTER' ? [] : g.name === 'PITCH' ? ['octave'] : ['tone'];
     const differs = Math.max(spread(now.concat(later), 0, ['tone']), keys.length ? spread(now.concat(later), 1, keys) : 0);
+    const steady = overPasses(now.concat(later), keys.length ? 1 : 0);
+    if (differs > EVERY_PASS_ALIKE_DB && keys[0] !== 'octave' && steady.tone - steady.gap < A_LEVEL_HOLDS_OVER_NOISE_DB) drown(g.name, loop);
     say(loop, g.name, 'move: twelve passes alike, dB apart', differs, differs <= EVERY_PASS_ALIKE_DB);
   }
-  if (drowned.length) return { verdict: 'NOT_MEASURED', why: TOO_NOISY + ' of loop ' + [...new Set(drowned)].join(' ') };
+  if (drowned.length) return { verdict: 'NOT_MEASURED', why: TOO_NOISY + ' ' + [...new Set(drowned)].join(', ') };
   const last = plan.stages[plan.stages.length - 1];
   const flat = { xruns: last.xruns - rest.xruns, gaps: last.gaps - rest.gaps, late: last.late - rest.late };
   const click = clickAt(dir, plan.clearedAt, 3000, 1000);

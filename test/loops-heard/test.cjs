@@ -33,13 +33,13 @@ const MOVING = ['FILTER', 'PITCH', 'DECAY', 'DRIVE', 'START'];
 const groups = (names) => names.map((name, n) => ({ name, loops: Array.from({ length: 20 }, (_, l) => l).filter((l) => l % names.length === n) }));
 const loops = Array.from({ length: 20 }, (_, loop) => ({ loop, lengthMs: P, notes: [0, 2000].map((half) => ({ note: 60 + 2 * loop, at: half + 100 + (loop * 9 % 20) * 50 })) }));
 
-function dialsTake(name, { noEffect = null, forgets = false, meta, lost = 0, buzzHz = 0 } = {}) {
+function dialsTake(name, { noEffect = null, forgets = false, meta, lost = 0, buzzHz = 0, buzzAt = 0.004, tail = 0.003 } = {}) {
   const passes = { rest: 4, 'whole loop': 4, 'back at rest': 4, moves: 6, 'moves later': 6 };
   let pass = 1;
   const stages = Object.entries(passes).map(([stageName, n]) => { const s = { name: stageName, from: ORIGIN + pass * P, passes: n, xruns: 0, gaps: 0, late: 0, core: [], groups: groups(/moves/.test(stageName) ? MOVING : DIALS) }; s.pass = pass; pass += n + 1; return s; });
   const plan = { loops, stages, clearedAt: ORIGIN + (pass + 0.1) * P, contentAfterClear: 0, lostByTheMirror: lost };
   return written(name, plan, Math.ceil((pass + 1) * P / 1000), (tone) => {
-    if (buzzHz) tone(0, buzzHz, 0.004, Math.ceil((pass + 1) * P));
+    if (buzzHz) tone(0, buzzHz, buzzAt, Math.ceil((pass + 1) * P));
     for (const s of stages) for (let p = 0; p < s.passes; p++) for (const { loop, notes } of loops) for (const [stroke, { note, at }] of notes.entries()) {
       const dial = s.groups.find((g) => g.loops.includes(loop)).name;
       const turned = s.name === 'whole loop' ? dial !== noEffect : /moves/.test(s.name) && stroke === 1 && !(forgets && loop === 7 && s.name === 'moves later');
@@ -48,7 +48,7 @@ function dialsTake(name, { noEffect = null, forgets = false, meta, lost = 0, buz
       if (is('START') && moves) continue;
       tone(when, hz, is('FILTER') ? 0.002 : 0.01, 250, is('DECAY') ? 4 : 0);
       tone(when, 3 * hz, is('DRIVE') ? 0.004 : 0.0008, 250);
-      if (is('DELAY') || is('REVERB')) tone(when + 260, hz, 0.003, 1500, 2);
+      if (is('DELAY') || is('REVERB')) tone(when + 260, hz, is('REVERB') ? tail : 0.003, 1500, 2);
     }
   }, meta);
 }
@@ -139,6 +139,9 @@ expect('a digital take that lost blocks is not measured', /lost 3 blocks/.test(j
 
 const buried = judgeDials(dialsTake('buzz', { noEffect: 'DRIVE', buzzHz: 3 * noteHz(70) }));
 expect('a drive that cannot be told from the noise at its harmonic is not measured', buried.verdict === 'NOT_MEASURED' && /too noisy .* loop 6/.test(buried.why), buried.why || buried.rows.filter((r) => !r.good));
+
+const wavering = judgeDials(dialsTake('hum-by-a-tone', { buzzHz: noteHz(68) + 0.13, buzzAt: 0.0007 }));
+expect('passes that differ by no more than the noise beside their tone are not measured', wavering.verdict === 'NOT_MEASURED' && /of loop \d/.test(wavering.why), wavering.why || wavering.rows.filter((r) => !r.good));
 
 const { takeByEar, loopsByEar } = require('../../tools/pi-window/bench-steps.cjs');
 async function retaken(dir) {
