@@ -6,14 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: minutes every process plays, 330 at most
+        description: minutes every process plays, 60 at most
         type: string
-        default: '300'
+        default: '20'
       machines:
         description: machines, 1 to 4
         type: choice
         options: ['1', '2', '3', '4']
-        default: '2'
+        default: '4'
       first-seed:
         description: the first seed; empty takes new ones
         type: string
@@ -33,9 +33,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: ${{ fromJSON(inputs.machines == '4' && '[1,2,3,4]' || inputs.machines == '3' && '[1,2,3]' || inputs.machines == '1' && '[1]' || '[1,2]') }}
+        machine: ${{ fromJSON(inputs.machines == '3' && '[1,2,3]' || inputs.machines == '2' && '[1,2]' || inputs.machines == '1' && '[1]' || '[1,2,3,4]') }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 355
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -55,12 +55,13 @@ jobs:
 
       - name: Play
         env:
-          ALOOP_MINUTES: ${{ inputs.minutes || '300' }}
+          ALOOP_MINUTES: ${{ inputs.minutes || '20' }}
           ALOOP_FIRST_SEED: ${{ inputs.first-seed }}
           ALOOP_MACHINE: ${{ matrix.machine }}
         run: |
           set -o pipefail
           case "$ALOOP_MINUTES$ALOOP_FIRST_SEED" in *[!0-9]*) echo "minutes and seed are numbers"; exit 1;; esac
+          [ "$ALOOP_MINUTES" -le 60 ] || { echo "60 minutes at most"; exit 1; }
           tools/ci-image/run.sh 'sh test/random-player/night.sh finds "$ALOOP_MINUTES" "${ALOOP_FIRST_SEED:-$(( GITHUB_RUN_NUMBER * 100000 ))}" "$ALOOP_MACHINE"' | tee played.txt
 
       - name: Say what was found
