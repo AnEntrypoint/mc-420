@@ -115,6 +115,20 @@ expect('a planted cut to silence at the clear is found', plantedCut && plantedCu
 const nullCut = cutAt(steadyTake('clear-null', 100, 48), clearAt, 2900, 1000);
 expect('a 1 ms null that comes back at once is not a cut to silence', nullCut && nullCut.dropDb > CUT_DROP_DB, nullCut);
 
-fs.rmSync(folder, { recursive: true, force: true });
-console.log(failures ? 'FAIL' : 'PASS');
-process.exit(failures ? 1 : 0);
+const { takeByEar } = require('../../tools/pi-window/bench-steps.cjs');
+async function retaken(dir) {
+  const runs = [], notes = [];
+  const step = { command: async (_, args) => { runs.push(args); return { code: 0, out: '' }; }, note: (what, value) => notes.push(value) };
+  await takeByEar(step, ['take', '--out=' + dir]);
+  return { sources: runs.map((args) => args.includes('--source=digital')), notes };
+}
+
+(async () => {
+  const clipped = await retaken(loudened(dialsTake('loud-bench')));
+  expect('a clipped recording is taken again from the digital output, and said so', clipped.sources.join() === 'false,true' && /thrown away .*ceiling/.test(clipped.notes[0]), clipped);
+  const clean = await retaken(dialsTake('quiet-bench'));
+  expect('a recording below the ceiling stands', clean.sources.join() === 'false', clean);
+  fs.rmSync(folder, { recursive: true, force: true });
+  console.log(failures ? 'FAIL' : 'PASS');
+  process.exit(failures ? 1 : 0);
+})();

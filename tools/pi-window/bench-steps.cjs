@@ -4,7 +4,7 @@ const path = require('path');
 const { SYNTH_BUTTON, INPUT_PADS, INPUT_NOT_QUIET, CLOCK_PLAYER_INPUT, QUARTER_LEVEL } = require('../audio/borrowed-rig.cjs');
 const { record, digitalMaster } = require('../audio/scarlett-capture.cjs');
 const { openPage, hostMs } = require('../audio/portal-page.cjs');
-const { clickAt, cutAt, CUT_DROP_DB, noteHz, onsetsInTake, quantile } = require('./bench-sound.cjs');
+const { clickAt, cutAt, CUT_DROP_DB, noteHz, onsetsInTake, samplesInTake, quantile } = require('./bench-sound.cjs');
 const { judgeDials, judgeUndo } = require('./loops-heard.cjs');
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -820,11 +820,20 @@ async function fullLoad(step) {
   await clearHeard(step, rig);
 }
 
+function whyNotTheScarlett(take, args) {
+  if (/no Scarlett capture node/.test(take.out)) return 'which is not on this computer';
+  const out = args.find((a) => a.startsWith('--out='));
+  if (take.code !== 0 || !out || !fs.existsSync(path.join(out.slice(6), 'meta.json'))) return null;
+  const said = samplesInTake(out.slice(6)).atTheCeiling;
+  return said && 'whose recording was thrown away (' + said + ')';
+}
+
 async function takeByEar(step, args) {
   const take = await step.command(process.execPath, args);
-  if (!/no Scarlett capture node/.test(take.out)) return take;
+  const why = whyNotTheScarlett(take, args);
+  if (!why) return take;
   step.heardThroughTheDigitalOutput = true;
-  step.note('recorded from', 'the digital output of the MC-420, not the Scarlett, which is not on this computer: its analog outputs are not checked');
+  step.note('recorded from', 'the digital output of the MC-420, not the Scarlett, ' + why + ': its analog outputs are not checked');
   return step.command(process.execPath, [...args, '--source=digital']);
 }
 
@@ -1060,4 +1069,4 @@ const LEFT_OUT = [
   'never: bootloader flash, Prime test, matrix_orbital_baud, joining the Wi-Fi of the MC-420 from the lab computer',
 ];
 
-module.exports = { STEPS, NEEDS_THE_USER, LEFT_OUT, threadCosts, expandCores };
+module.exports = { STEPS, NEEDS_THE_USER, LEFT_OUT, threadCosts, expandCores, takeByEar };
