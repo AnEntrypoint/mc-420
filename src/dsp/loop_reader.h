@@ -17,6 +17,7 @@ public:
     static constexpr int kStartFade = 240;
     static constexpr int kSpliceFade = 384;
     static constexpr double kReach = 576.0;
+    static constexpr double kDecidesEvery = 64.0;
     static constexpr double kLandWithin = 224.0;
     static constexpr double kAttackLasts = 240.0;
     static constexpr double kLeastWay = 144.0;
@@ -54,39 +55,51 @@ public:
     }
 
     template <class Gather>
-    void aim(double shift, double ratio, double place, int& searchesLeft, Gather&& gather) {
+    void aim(double shift, double ratio, double place, double loopLength, int& searchesLeft, Gather&& gather) {
+        if (place + 0.5 * loopLength < m_placeBefore) m_dueAtTheTop = true;
+        m_placeBefore = place;
         if (ratio == 1.0) m_attacks.forget();
         else m_attacks.lookAhead(shift, place + shift, m_travelled, gather);
         m_travelled = 0.0;
         if (m_fadeLeft > 0) return;
         const double drift = ratio == 1.0 ? 0.0 : m_now.drift;
         if (shift != m_now.shift || ratio != m_now.ratio || drift != m_now.drift) return moveTo({ shift, drift, ratio }, kStartFade);
-        if (ratio == 1.0) return;
+        if (ratio == 1.0) {
+            m_dueAtTheTop = false;
+            return;
+        }
         const double next = m_attacks.next(), last = m_attacks.last();
         if (next <= kLandWithin) return moveTo({ shift, (1.0 - ratio) * next, ratio }, std::max(kShortestLanding, (int)(next / m_pace)));
+        const double pastTheCell = place - std::floor(place / kDecidesEvery) * kDecidesEvery;
+        const double cell = place - pastTheCell, drifted = (ratio - 1.0) * pastTheCell;
+        const double there = m_now.drift - drifted, ahead = next + pastTheCell;
+        if (m_dueAtTheTop && m_attacks.quiet(cell + shift + there, gather) && m_attacks.quiet(cell + shift + (ratio - 1.0) * cell, gather)) {
+            m_dueAtTheTop = false;
+            return moveTo({ shift, (ratio - 1.0) * cell + drifted, ratio }, kSpliceFade);
+        }
         const bool runsAhead = ratio > 1.0;
-        const double notBeforeTheAttack = (1.0 - ratio) * std::min(next, Attacks::kSeesAhead);
-        const bool attackKnown = next < Attacks::kSeesAhead;
-        const double framesToTheAttack = (next - m_now.drift) / (ratio * m_pace);
-        const bool wouldBeEarly = attackKnown && m_now.drift > notBeforeTheAttack + kHardlyEarly && framesToTheAttack < kSpliceFade + kLongestBlock;
-        const bool beyond = runsAhead ? m_now.drift >= kReach : m_now.drift <= -kReach;
+        const double notBeforeTheAttack = (1.0 - ratio) * std::min(ahead, Attacks::kSeesAhead);
+        const bool attackKnown = ahead < Attacks::kSeesAhead;
+        const double framesToTheAttack = (ahead - there) / (ratio * m_pace);
+        const bool wouldBeEarly = attackKnown && there > notBeforeTheAttack + kHardlyEarly && framesToTheAttack < kSpliceFade + kLongestBlock;
+        const bool beyond = runsAhead ? there >= kReach : there <= -kReach;
         const int untilTheLanding = (int)std::min(1.0e6, (next - kLandWithin) / m_pace);
         const int fade = std::min(kSpliceFade, untilTheLanding);
         if (fade < kShortestSplice || (!beyond && !wouldBeEarly)) return;
         const bool goesBack = runsAhead || wouldBeEarly;
         const double pastTheLast = last + kAttackLasts;
-        double highest = !runsAhead || attackKnown ? std::min(kReach + kSearchReach, notBeforeTheAttack) : m_now.drift - kLeastWay;
-        if (goesBack) highest = std::min(highest, m_now.drift - kLeastWay);
-        const double lowest = goesBack ? std::max(pastTheLast, std::min(-kReach, highest) - 2.0 * kSearchReach) : m_now.drift + kLeastWay;
+        double highest = !runsAhead || attackKnown ? std::min(kReach + kSearchReach, notBeforeTheAttack) : there - kLeastWay;
+        if (goesBack) highest = std::min(highest, there - kLeastWay);
+        const double lowest = goesBack ? std::max(pastTheLast, std::min(-kReach, highest) - 2.0 * kSearchReach) : there + kLeastWay;
         const double from = std::max(lowest, highest - 2.0 * kSearchReach);
-        if (goesBack && from > m_now.drift - kLeastWay) return;
+        if (goesBack && from > there - kLeastWay) return;
         if (searchesLeft > 0) {
             searchesLeft--;
             const double middle = from + kSearchReach;
             const int lags = std::clamp((int)(highest - from), kCoarse, 2 * kSearchReach);
-            moveTo({ shift, middle + bestLag(place + shift + m_now.drift, place + shift + middle, lags, gather), ratio }, fade);
-        } else if (std::fabs(m_now.drift) > 3.0 * kReach) {
-            moveTo({ shift, from, ratio }, fade);
+            moveTo({ shift, middle + bestLag(cell + shift + there, cell + shift + middle, lags, gather) + drifted, ratio }, fade);
+        } else if (std::fabs(there) > 3.0 * kReach) {
+            moveTo({ shift, from + drifted, ratio }, fade);
         }
     }
 
@@ -125,6 +138,14 @@ private:
         void forget() {
             m_count = 0;
             m_scanned = 0.0;
+            m_loudestPower = 0.0f;
+        }
+
+        template <class Gather>
+        bool quiet(double at, Gather&& gather) const {
+            float x[kListensFor];
+            gather((int)std::floor(at), kListensFor, x);
+            return powerSum(x, kListensFor) < kQuietShare * m_loudestPower * (float)(kListensFor / kStep);
         }
 
         template <class Gather>
@@ -143,6 +164,7 @@ private:
                 const float* const t = x + s * kStep;
                 float edges[kStep];
                 for (int i = 0; i < kStep; i++) edges[i] = t[i + 2] - 2.0f * t[i + 1] + t[i];
+                m_loudestPower = std::max(m_loudestPower, powerSum(t + 2, kStep));
                 const float loudest = std::sqrt(powerSum(edges, kStep) * (2.0f / kStep));
                 m_since += kStep;
                 if (loudest > kLouderThanBefore * m_before + kFloor && m_since > kBetweenAttacks) {
@@ -155,7 +177,8 @@ private:
         }
 
     private:
-        static constexpr int kKept = 4, kStep = 16, kMostSteps = 16, kBetweenAttacks = 1920;
+        static constexpr int kKept = 4, kStep = 16, kMostSteps = 16, kBetweenAttacks = 1920, kListensFor = 512;
+        static constexpr float kQuietShare = 0.01f;
         static constexpr double kFarAway = 1.0e9, kRemembered = 2400.0, kBeginsBefore = 16.0;
         static constexpr float kLouderThanBefore = 1.8f, kFloor = 3.0e-4f, kRises = 0.2f, kFalls = 0.04f;
 
@@ -169,6 +192,7 @@ private:
         double m_scanned = 0.0;
         double m_shift = 0.0;
         float m_before = 0.0f;
+        float m_loudestPower = 0.0f;
         int m_since = 0;
     };
 
@@ -230,6 +254,8 @@ private:
     Attacks m_attacks;
     double m_pace = 1.0;
     double m_travelled = 0.0;
+    double m_placeBefore = 0.0;
+    bool m_dueAtTheTop = false;
     int m_fadeLeft = 0;
     int m_fadeLength = kStartFade;
 };

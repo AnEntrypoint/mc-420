@@ -446,7 +446,7 @@ void LoopEngine::prepareOwnSound(const Looper& L, int looper, const Inputs& in) 
         own.decay.strike();
         return;
     }
-    own.reader.aim(shift, ratio, L.rpos, m_searchesLeft, [&L, wrapLen](int first, int count, float* out) {
+    own.reader.aim(shift, ratio, L.rpos, wrapLen, m_searchesLeft, [&L, wrapLen](int first, int count, float* out) {
         const int length = std::max(1, (int)wrapLen);
         int at = first % length;
         if (at < 0) at += length;

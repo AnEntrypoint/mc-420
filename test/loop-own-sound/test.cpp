@@ -52,22 +52,23 @@ struct Desk {
     aloop::LoopSpace space;
     aloop::DubSpaceDials dials;
     bool withStrip;
+    double length;
     double at = 0.0;
     float clearAll = 0.0f;
     double speed = 1.0;
 
-    explicit Desk(const Tone& material, bool listensToTheStrip = true) : withStrip(listensToTheStrip) {
+    explicit Desk(const Tone& material, bool listensToTheStrip = true, double samples = kLoop) : withStrip(listensToTheStrip), length(samples) {
         pool.init(64u << 20);
         engine = std::make_unique<LoopEngine>(&pool);
         engine->buildUserInterface(&ui);
         space.init(48000, kN);
         set("play", 1.0f);
         set("rec", 1.0f);
-        run((int)(kLoop / kN), material);
-        set("finishtarget", (float)kLoop);
+        run((int)(length / kN), material);
+        set("finishtarget", (float)length);
         set("finishreq", 1.0f);
         set("rec", 0.0f);
-        run((int)(kLoop / kN), material);
+        run((int)std::ceil(length / kN), material);
     }
     void set(const char* name, float v) { *ui.zones[0].at(name) = v; }
 
@@ -78,11 +79,11 @@ struct Desk {
             double phase[kN];
             float in[kN], out[kN];
             for (int i = 0; i < kN; i++) {
-                phase[i] = std::fmod(at, kLoop);
+                phase[i] = std::fmod(at, length);
                 in[i] = material(at);
                 at += speed;
             }
-            LoopEngine::Inputs inputs{ in, phase, clearAll, (float)speed, (float)speed, (float)kLoop, 0.0f, 4.0f, 0.0f, nullptr, withStrip ? &strip : nullptr, withStrip ? &sends : nullptr };
+            LoopEngine::Inputs inputs{ in, phase, clearAll, (float)speed, (float)speed, (float)length, 0.0f, 4.0f, 0.0f, nullptr, withStrip ? &strip : nullptr, withStrip ? &sends : nullptr };
             engine->compute(kN, inputs, out, nullptr);
             heard.insert(heard.end(), out, out + kN);
             if (!wet) continue;
@@ -128,6 +129,41 @@ void atRestNothingChanges() {
         with.run(400);
         without.run(400);
         expect(with.run(kRound) == without.run(kRound), std::string(aloop::kLoopValueNames[(int)v]) + " back at rest is the same to the last bit again");
+    }
+}
+
+void everyPassOfAPitchedLoopSoundsAlike() {
+    constexpr double kOdd = 194901.0, kNote = 523.25;
+    const Tone soft = [](double t) {
+        const double since = std::fmod(t, kOdd / 2) - 7000.0;
+        if (since < 0.0) return 0.0f;
+        return (float)(0.04 * std::min(1.0, since / 960.0) * std::exp(-since / 12000.0)) * (tone(t, kNote) + tone(t, kNote * 1.0047) + 0.3f * tone(t, kNote * 2.996));
+    };
+    const Tone struck = [](double t) {
+        const double since = std::fmod(t, kOdd / 2) - 7000.0;
+        return since < 0.0 ? 0.0f : (float)std::exp(-since / 9000.0) * (tone(since, 2000) + tone(since, 310));
+    };
+    const Tone held = [](double t) { return 0.5f * (tone(t, 220) + tone(t, 331)); };
+    const struct { const char* name; Tone of; double hz; } materials[] = { { "soft notes", soft, kNote }, { "struck notes", struck, 310 }, { "a held chord", held, 220 } };
+    for (const auto& m : materials) {
+        for (const float dial : { 1.0f, 0.75f, 0.25f }) {
+            Desk d(m.of, true, kOdd);
+            d.strip.set(0, LoopValue::Pitch, dial);
+            const Audio x = d.run((int)(14 * kOdd / kN) + 1);
+            const double hz = m.hz * aloop::LoopReader::ratioOf(dial);
+            double worst = 0.0;
+            for (const double place : { 9000.0, 15000.0, 107000.0, 113000.0 }) {
+                double least = 1.0e9, most = -1.0e9;
+                for (int pass = 2; pass < 13; pass++) {
+                    const size_t from = (size_t)(pass * kOdd + place);
+                    const double level = db(powerAt(Audio(x.begin() + from, x.begin() + from + 9600), hz) + 1.0e-12);
+                    least = std::min(least, level);
+                    most = std::max(most, level);
+                }
+                worst = std::max(worst, most - least);
+            }
+            expect(worst < 0.3, std::string("pitched ") + m.name + " sound the same on every pass, dial " + std::to_string(dial) + ", apart by " + std::to_string(worst) + " dB");
+        }
     }
 }
 
@@ -320,6 +356,7 @@ void halfSpeedAndTheTopOfTheLoop() {
 
 int main() {
     atRestNothingChanges();
+    everyPassOfAPitchedLoopSoundsAlike();
     filterTakesOneSideAway();
     startMovesTheMaterialNotTheClock();
     pitchMovesTheToneOnly();
