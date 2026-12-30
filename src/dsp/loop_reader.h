@@ -19,7 +19,7 @@ public:
     static constexpr double kReach = 576.0;
     static constexpr double kRounding = 1.0e-6;
     static constexpr double kDecidesEvery = 64.0;
-    static constexpr double kLooksForQuietEvery = 8.0 * kDecidesEvery;
+    static constexpr double kLooksForQuietEvery = 32.0 * kDecidesEvery;
     static constexpr double kLandWithin = 224.0;
     static constexpr double kAttackLasts = 240.0;
     static constexpr double kLeastWay = 144.0;
@@ -58,27 +58,25 @@ public:
 
     template <class Gather>
     void aim(double shift, double ratio, double place, double loopLength, int& searchesLeft, Gather&& gather) {
-        if (place + 0.5 * loopLength < m_placeBefore) m_dueAtTheTop = true;
-        m_placeBefore = place;
         if (ratio == 1.0) m_attacks.forget();
         else m_attacks.lookAhead(shift, place + shift, m_travelled, gather);
         m_travelled = 0.0;
+        const double cell = std::floor(place / kDecidesEvery + kRounding) * kDecidesEvery;
+        const double pastTheCell = place - cell, drifted = (ratio - 1.0) * pastTheCell;
+        if (ratio != 1.0 && shift == m_now.shift && ratio == m_now.ratio && std::fmod(cell, kLooksForQuietEvery) == 0.0 && cell != m_restartedAt && m_attacks.next() + pastTheCell >= Attacks::kSeesAhead && m_attacks.quiet(cell + shift, gather)) {
+            m_restartedAt = cell;
+            return moveTo({ shift, drifted, ratio }, kSpliceFade);
+        }
         if (m_fadeLeft > 0) return;
         const double drift = ratio == 1.0 ? 0.0 : m_now.drift;
         if (shift != m_now.shift || ratio != m_now.ratio || drift != m_now.drift) return moveTo({ shift, drift, ratio }, kStartFade);
         if (ratio == 1.0) {
-            m_dueAtTheTop = false;
+            m_restartedAt = -1.0;
             return;
         }
         const double next = m_attacks.next(), last = m_attacks.last();
         if (next <= kLandWithin) return moveTo({ shift, (1.0 - ratio) * next, ratio }, std::max(kShortestLanding, (int)(next / m_pace)));
-        const double cell = std::floor(place / kDecidesEvery + kRounding) * kDecidesEvery;
-        const double pastTheCell = place - cell, drifted = (ratio - 1.0) * pastTheCell;
         const double there = m_now.drift - drifted, ahead = next + pastTheCell;
-        if (m_dueAtTheTop && std::fmod(cell, kLooksForQuietEvery) == 0.0 && m_attacks.quiet(cell + shift + there, gather) && m_attacks.quiet(cell + shift, gather)) {
-            m_dueAtTheTop = false;
-            return moveTo({ shift, drifted, ratio }, kSpliceFade);
-        }
         const bool runsAhead = ratio > 1.0;
         const double notBeforeTheAttack = (1.0 - ratio) * std::min(ahead, Attacks::kSeesAhead);
         const bool attackKnown = ahead < Attacks::kSeesAhead;
@@ -140,7 +138,6 @@ private:
         void forget() {
             m_count = 0;
             m_scanned = 0.0;
-            m_loudestPower = 0.0f;
         }
 
         template <class Gather>
@@ -158,7 +155,7 @@ private:
             for (int k = 0; k < m_count; k++) m_ahead[k] -= travelled;
             if (m_count > 0 && m_ahead[0] < -kRemembered) dropTheFirst();
             if (m_scanned < 0.0) m_scanned = 0.0;
-            if (place < m_placeScanned) m_scanned -= (place + m_scanned) - std::floor((place + m_scanned) / kStep + LoopReader::kRounding) * kStep;
+            if (place < m_placeScanned || m_scanned == 0.0) m_scanned -= (place + m_scanned) - std::floor((place + m_scanned) / kStep + LoopReader::kRounding) * kStep;
             m_placeScanned = place;
             const int steps = std::min(kMostSteps, (int)((kSeesAhead - m_scanned) / kStep));
             if (steps <= 0) return;
@@ -259,8 +256,7 @@ private:
     Attacks m_attacks;
     double m_pace = 1.0;
     double m_travelled = 0.0;
-    double m_placeBefore = 0.0;
-    bool m_dueAtTheTop = false;
+    double m_restartedAt = -1.0;
     int m_fadeLeft = 0;
     int m_fadeLength = kStartFade;
 };
