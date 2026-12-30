@@ -32,6 +32,7 @@ const HAND_RESTS_MS = 700;
 const TOUCH_AT = 0.88, FAR_FROM = 0.42, FAR_TO = 0.82, LET_GO_AT = 1.86;
 const HAND_MOVES_EVERY_MS = 60;
 const PLUCK_KEEPS = 0.4;
+const NEAR_A_SINE = { CONTOUR: 0, SPACE: 0, CUTOFF: 0.25 };
 const LEVEL_DIAL = 0;
 const LOOP_STANDS_AT = 52;
 const LOOP_STANDS_AT_FOR_THE_SCARLETT = 24;
@@ -164,7 +165,7 @@ const DIALS = {
     for (const pad of INPUT_PADS) { await rig.press(pad); await sleep(300); }
     if (!rig.latest.synth.engaged) { await rig.shifted(SYNTH_BUTTON); await sleep(1200); }
     if (opts.mode === 'dials') await rig.chooseShelfSound(PSYDUB_DEEP_REST);
-    await rig.turnSynth({ CONTOUR: PLUCK_KEEPS, SPACE: 0, CUTOFF: 0.5 });
+    await rig.turnSynth(opts.mode === 'dials' ? NEAR_A_SINE : { CONTOUR: PLUCK_KEEPS, SPACE: 0, CUTOFF: 0.5 });
     await sleep(500);
     await (opts.mode === 'dials' ? dials : undo)();
   } catch (e) { failure = e; }
