@@ -84,11 +84,11 @@ public:
         const double framesToTheAttack = (ahead - there) / (ratio * m_pace);
         const bool wouldBeEarly = attackKnown && there > notBeforeTheAttack + kHardlyEarly && framesToTheAttack < kSpliceFade + kLongestBlock;
         const bool beyond = runsAhead ? there >= kReach : there <= -kReach;
-        const int untilTheLanding = (int)std::min(1.0e6, (next - kLandWithin) / m_pace);
-        const int fade = std::min(kSpliceFade, untilTheLanding);
-        if (fade < kShortestSplice || (!beyond && !wouldBeEarly)) return;
+        const int untilTheTop = (int)std::min(1.0e6, (loopLength - cell) / m_pace);
+        const int fromTheCell = std::min({ kSpliceFade, (int)std::min(1.0e6, (ahead - kLandWithin) / m_pace), untilTheTop }), fade = fromTheCell - (int)(pastTheCell / m_pace);
+        if (fromTheCell < kShortestSplice || (!beyond && !wouldBeEarly)) return;
         const bool goesBack = runsAhead || wouldBeEarly;
-        const double pastTheLast = last + kAttackLasts;
+        const double pastTheLast = last + pastTheCell - kDecidesEvery + kAttackLasts;
         double highest = !runsAhead || attackKnown ? std::min(kReach + kSearchReach, notBeforeTheAttack) : there - kLeastWay;
         if (goesBack) highest = std::min(highest, there - kLeastWay);
         const double lowest = goesBack ? std::max(pastTheLast, std::min(-kReach, highest) - 2.0 * kSearchReach) : there + kLeastWay;
@@ -157,6 +157,7 @@ private:
             for (int k = 0; k < m_count; k++) m_ahead[k] -= travelled;
             if (m_count > 0 && m_ahead[0] < -kRemembered) dropTheFirst();
             if (m_scanned < 0.0) m_scanned = 0.0;
+            m_scanned -= (place + m_scanned) - std::floor((place + m_scanned) / kStep) * kStep;
             const int steps = std::min(kMostSteps, (int)((kSeesAhead - m_scanned) / kStep));
             if (steps <= 0) return;
             float x[kMostSteps * kStep + 2];

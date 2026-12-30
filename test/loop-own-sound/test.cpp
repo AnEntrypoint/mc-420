@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using aloop::LoopEngine;
@@ -134,10 +135,12 @@ void atRestNothingChanges() {
 
 void everyPassOfAPitchedLoopSoundsAlike() {
     constexpr double kOdd = 194901.0, kNote = 523.25;
-    const Tone soft = [](double t) {
+    double loudness = 1.0;
+    double rise = 960.0;
+    const Tone soft = [&loudness, &rise](double t) {
         const double since = std::fmod(t, kOdd / 2) - 7000.0;
         if (since < 0.0) return 0.0f;
-        return (float)(0.04 * std::min(1.0, since / 960.0) * std::exp(-since / 12000.0)) * (tone(t, kNote) + tone(t, kNote * 1.0047) + 0.3f * tone(t, kNote * 2.996));
+        return (float)(loudness * 0.04 * std::min(1.0, since / rise) * std::exp(-since / 12000.0)) * (tone(t, kNote) + tone(t, kNote * 1.0047) + 0.3f * tone(t, kNote * 2.996));
     };
     const Tone struck = [](double t) {
         const double since = std::fmod(t, kOdd / 2) - 7000.0;
@@ -145,24 +148,29 @@ void everyPassOfAPitchedLoopSoundsAlike() {
     };
     const Tone held = [](double t) { return 0.5f * (tone(t, 220) + tone(t, 331)); };
     const struct { const char* name; Tone of; double hz; } materials[] = { { "soft notes", soft, kNote }, { "struck notes", struck, 310 }, { "a held chord", held, 220 } };
-    for (const auto& m : materials) {
-        for (const float dial : { 1.0f, 0.75f, 0.25f }) {
-            Desk d(m.of, true, kOdd);
-            d.strip.set(0, LoopValue::Pitch, dial);
-            const Audio x = d.run((int)(14 * kOdd / kN) + 1);
-            const double hz = m.hz * aloop::LoopReader::ratioOf(dial);
-            double worst = 0.0;
-            for (const double place : { 9000.0, 15000.0, 107000.0, 113000.0 }) {
-                double least = 1.0e9, most = -1.0e9;
-                for (int pass = 2; pass < 13; pass++) {
-                    const size_t from = (size_t)(pass * kOdd + place);
-                    const double level = db(powerAt(Audio(x.begin() + from, x.begin() + from + 9600), hz) + 1.0e-12);
-                    least = std::min(least, level);
-                    most = std::max(most, level);
+    for (const auto& [level, onset] : { std::pair{ 1.0, 960.0 }, std::pair{ 3.0, 960.0 }, std::pair{ 8.0, 960.0 }, std::pair{ 1.0, 96.0 }, std::pair{ 4.0, 96.0 }, std::pair{ 5.0, 96.0 } }) {
+        loudness = level;
+        rise = onset;
+        for (const auto& m : materials) {
+            if ((level != 1.0 || onset != 960.0) && m.hz != kNote) continue;
+            for (const float dial : { 1.0f, 0.75f, 0.25f }) {
+                Desk d(m.of, true, kOdd);
+                d.strip.set(0, LoopValue::Pitch, dial);
+                const Audio x = d.run((int)(14 * kOdd / kN) + 1);
+                const double hz = m.hz * aloop::LoopReader::ratioOf(dial);
+                double worst = 0.0;
+                for (const double place : { 9000.0, 15000.0, 107000.0, 113000.0 }) {
+                    double least = 1.0e9, most = -1.0e9;
+                    for (int pass = 2; pass < 13; pass++) {
+                        const size_t from = (size_t)(pass * kOdd + place);
+                        const double level = db(powerAt(Audio(x.begin() + from, x.begin() + from + 9600), hz) + 1.0e-12);
+                        least = std::min(least, level);
+                        most = std::max(most, level);
+                    }
+                    worst = std::max(worst, most - least);
                 }
-                worst = std::max(worst, most - least);
+                expect(worst < 0.3, std::string("pitched ") + m.name + " sound the same on every pass, dial " + std::to_string(dial) + " level " + std::to_string(level) + " rising over " + std::to_string((int)onset) + " samples" +", apart by " + std::to_string(worst) + " dB");
             }
-            expect(worst < 0.3, std::string("pitched ") + m.name + " sound the same on every pass, dial " + std::to_string(dial) + ", apart by " + std::to_string(worst) + " dB");
         }
     }
 }
