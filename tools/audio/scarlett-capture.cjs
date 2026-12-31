@@ -107,7 +107,7 @@ function record(out, target) {
     const recorded = fs.fstatSync(captureFile).size - WAV_HEADER_BYTES;
     fs.writeSync(captureFile, wavHeader(recorded - (recorded % FRAME_BYTES)), 0, WAV_HEADER_BYTES, 0);
     fs.closeSync(captureFile);
-    fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ capStart, source, timedBy: statusFile ? 'the counter of the sound card' : 'the arrival of the sound, which may be held back 10 ms and more', overruns: Math.max(0, starts.size - 1), originAtTheEnd: lastSecond.length ? Math.min(...lastSecond.map((r) => r.origin)) : null, captureClock: captureClock.map(({ slot, t, zero, before }) => ({ slot, t, origin: zero + before / RATE * 1000 })), ...meta }));
+    fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ capStart, source, timedBy: statusFile ? 'the counter of the sound card' : 'the arrival of the sound, which may be held back 10 ms and more', overruns: Math.max(0, starts.size - 1), originAtTheEnd: lastSecond.length ? Math.min(...lastSecond.map((r) => r.origin)) : null, captureClock: captureClock.map(({ slot, t, zero, before }) => ({ slot, t, origin: zero + before / RATE * 1000, zero, before })), ...meta }));
   };
   return { pid: recorder.pid, capStart, stop };
 }

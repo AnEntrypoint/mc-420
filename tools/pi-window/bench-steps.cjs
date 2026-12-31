@@ -56,6 +56,7 @@ const CLOCK_TICKS_PER_SECOND = 100;
 const KO_ROUNDS = 4;
 const KO_TAKES_LOST_AT_MOST = 4;
 const RECORDER_LOST = 'the recorder lost audio';
+const LOOP_TAKES_LOST_AT_MOST = 2;
 const KO_LEAD_MS = 24;
 const KO_START_LEAVES_WITHIN_MS = 2;
 const KO_FIRST_HIT_MOST_MS = 60;
@@ -844,13 +845,19 @@ async function loopsByEar(step, mode, judge) {
   if (/pw-cli|digital master does not reach/.test(take.out)) step.notMeasured('neither the Scarlett nor the digital output of the MC-420 reaches this computer');
   if (take.code !== 0) throw new Error('the take failed: ' + (take.out.match(/STOPPED: [^\n]*/) || [take.out.trim().split('\n').pop()])[0]);
   if (/aloop_looper/.test(JSON.parse(fs.readFileSync(path.join(out, 'meta.json'), 'utf8')).source)) step.note('recorded from', 'the digital output of the MC-420: its analog outputs are not checked');
-  let said = judge(out);
+  let said = judge(out), lost = 0, taking = args;
   const sourceOfTheTake = () => JSON.parse(fs.readFileSync(path.join(out, 'meta.json'), 'utf8')).source;
-  if (String(said.why).startsWith(TOO_NOISY) && !/aloop_looper/.test(sourceOfTheTake())) {
-    step.note('recorded again', 'from the digital output of the MC-420, not the Scarlett: ' + said.why + ', so its analog outputs are not checked');
-    step.heardThroughTheDigitalOutput = true;
-    const again = await step.command(process.execPath, [...args, '--source=digital']);
-    if (again.code !== 0) step.notMeasured(said.why);
+  for (;;) {
+    const why = String(said.why);
+    if (why.startsWith(RECORDER_LOST) && lost < LOOP_TAKES_LOST_AT_MOST) {
+      lost++;
+      step.note('recorded again', why);
+    } else if (why.startsWith(TOO_NOISY) && !/aloop_looper/.test(sourceOfTheTake())) {
+      taking = [...args, '--source=digital'];
+      step.heardThroughTheDigitalOutput = true;
+      step.note('recorded again', 'from the digital output of the MC-420, not the Scarlett: ' + why + ', so its analog outputs are not checked');
+    } else break;
+    if ((await step.command(process.execPath, taking)).code !== 0) break;
     said = judge(out);
   }
   if (said.verdict !== 'MEASURED') step.notMeasured(said.why);

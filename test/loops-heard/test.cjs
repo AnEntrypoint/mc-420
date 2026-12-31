@@ -169,6 +169,13 @@ async function retaken(dir) {
   const judged = [{ verdict: 'NOT_MEASURED', why: 'the recording is too noisy to judge the drive of loop 6' }, { verdict: 'MEASURED', flat: {}, rows: [] }];
   const said = await loopsByEar(step, 'dials', () => judged.shift());
   expect('a take too noisy for the drive is taken again from the digital output', said.verdict === 'MEASURED' && runs.join() === 'false,true', runs);
+  const lost = { verdict: 'NOT_MEASURED', why: 'the recorder lost audio' };
+  runs.length = 0;
+  judged.push(lost, { verdict: 'MEASURED', flat: {}, rows: [] });
+  expect('a take whose recorder lost audio is taken again', (await loopsByEar(step, 'dials', () => judged.shift())).verdict === 'MEASURED' && runs.length === 2, runs);
+  runs.length = 0;
+  const gaveUp = await loopsByEar(step, 'dials', () => lost).catch((error) => error.message);
+  expect('a recorder that loses every take is given up on', gaveUp === lost.why && runs.length === 3, [gaveUp, runs]);
   fs.rmSync(folder, { recursive: true, force: true });
   console.log(failures ? 'FAIL' : 'PASS');
   process.exit(failures ? 1 : 0);
