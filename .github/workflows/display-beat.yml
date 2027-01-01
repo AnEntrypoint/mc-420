@@ -20,8 +20,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  QUARTER_RATE: 970a0929
-  POLLED: d9725199
+  QUARTER_RATE: 970a09296cecf7084814fc64cbb75f7af86b19b0
+  POLLED: d972519933f797e59287a1a4ffd2ac89a35860e3
   SECONDS_PER_PATH: ${{ inputs.seconds || '40' }}
 
 jobs:
@@ -34,7 +34,9 @@ jobs:
           fetch-depth: 0
 
       - name: Build the rig over the display code before and after, and the unit tests
-        run: sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$QUARTER_RATE" "$POLLED"
+        run: |
+          git fetch origin "$QUARTER_RATE" "$POLLED"
+          sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$QUARTER_RATE" "$POLLED"
 
       - name: Region repaint, beat line, vblank clock, mode choice, baud search and the KMS structures against the kernel headers
         run: '"$RUNNER_TEMP/beat/units"'
@@ -81,7 +83,9 @@ jobs:
           fetch-depth: 0
 
       - name: Build the rig over the display code before and after
-        run: sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$QUARTER_RATE" "$POLLED"
+        run: |
+          git fetch origin "$QUARTER_RATE" "$POLLED"
+          sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$QUARTER_RATE" "$POLLED"
 
       - uses: actions/cache@v4
         with:
