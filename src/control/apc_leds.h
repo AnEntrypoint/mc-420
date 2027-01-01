@@ -212,7 +212,7 @@ public:
             bool flash = grid.bankFlashActive();
             FxBank which = grid.bankFlashWhich();
             sendCoalesced(kApcBtnDubFx,    (flash && which == FxBank::Dub)    ? kLedGreen : kLedOff, write);
-            sendCoalesced(kApcBtnBuild, grid.stationSounds(FxBank::Build) || (flash && which == FxBank::Build) ? kLedGreen : kLedOff, write);
+            sendCoalesced(kApcBtnBuild, grid.stationSounds(FxBank::Build) || grid.buildRuns() || (flash && which == FxBank::Build) ? kLedGreen : kLedOff, write);
             sendCoalesced(kApcBtnCloud,    grid.stationSounds(FxBank::Cloud) || (flash && which == FxBank::Cloud) ? kLedGreen : kLedOff, write);
         }
         sendCoalesced(kApcBtnSampleRec, samplePrepped ? kLedGreen : kLedOff, write);
@@ -295,8 +295,15 @@ private:
         return save.state == PerformanceSave::Failed ? saveFailedLight(now_ms) : (uint8_t)kLedRed;
     }
 
-    static uint8_t shelfColor(ApcGrid::ShelfLight light) {
-        return light == ApcGrid::ShelfLight::Chosen ? kLedGreen : light == ApcGrid::ShelfLight::There ? kLedYellow : kLedOff;
+    static uint8_t buildLight(double barsLeft, int pad) {
+        constexpr double kLitWhileMoreThan[] = { 0.0, 4.0, 8.0 };
+        if (barsLeft <= 1.0) return kLedRedBlink;
+        return barsLeft > kLitWhileMoreThan[pad] ? kLedRed : kLedOff;
+    }
+
+    static uint8_t shelfColor(ApcGrid::ShelfLight light, int shape = 0) {
+        constexpr uint8_t kLightOfShape[kSoundShapes] = { kLedGreen, kLedRed, kLedGreenBlink, kLedRedBlink };
+        return light == ApcGrid::ShelfLight::Chosen ? kLightOfShape[shape] : light == ApcGrid::ShelfLight::There ? (uint8_t)kLedYellow : (uint8_t)kLedOff;
     }
 
     static bool isBeatPadNote(int note) {
@@ -323,6 +330,8 @@ private:
             uint8_t color = kLedOff;
             if (g == 0 && clock.live) color = beatPadVelocity(clock);
             if (g > 0 && grid.nextLengthBeats() > 0.0) color = nextLengthLight(grid.nextLengthBeats(), g - 1);
+            else if (g > 0 && grid.buildRuns()) color = buildLight(grid.buildBarsLeft(), g - 1);
+            else if (g > 0 && grid.buildLengthsAreOffered()) color = kLedYellow;
             else if (grid.shuffleMode() == g + 1 && color == kLedOff) color = kLedGreen;
             if (const ApcGrid::ShelfLight shelf = grid.shelfLight(kApcBeatPadNotes[g]); shelf != ApcGrid::ShelfLight::NotOfTheShelf) color = shelfColor(shelf);
             sendCoalesced(kApcBeatPadNotes[g], color, write);

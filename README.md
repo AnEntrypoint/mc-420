@@ -132,7 +132,8 @@ punch-in-live performance instrument:
   play grains from four sets (Glass, Cloud, Chop, Shatter) with velocity.
 - **A 16-beat grid visualization** on 4 dedicated pads showing the shared Link
   phrase position live.
-- **A Surge XT synth** on the keys, with 32 sounds and fifty dials.
+- **A Surge XT synth** on the keys: 256 sounds on four shelves of pads, each in four shapes, with eight knobs of its own out of fifty dials.
+- **Arrangement by the bar**: a build of 4, 8 or 16 bars that drops by itself, and several loops that change together on the next bar.
 - **Continuous USB-drive ring recording** of the fully-effected mix, and an
   Ableton Link mesh (the `ticker` AP) that lets multiple aloop/ESP32 devices
   share tempo and phase with no manual pairing (Link transport is NEVER shared;

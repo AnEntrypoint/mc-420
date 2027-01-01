@@ -31,6 +31,7 @@
 #include "loop_holds.h"
 #include "../dsp/input_level.h"
 #include "automation.h"
+#include "landing.h"
 #include "momentary_dials.h"
 #include "../dsp/loop_balance.h"
 #include "../dsp/sampler/sampler.h"
@@ -78,6 +79,7 @@ constexpr int kApcInputRouteCount = 2;
 constexpr int kApcQuantModePadNote = 6;
 constexpr const char* kQuantAllBeatsParam = "cmd/quant_all_beats";
 constexpr const char* kKeyHarmonyParam = "cmd/key_harmony";
+constexpr const char* kBarsToTheDropParam = "cmd/bars_to_the_drop";
 
 inline std::string runStateFile(const char* name) {
     const char* dir = std::getenv("ALOOP_RUN_DIR");
@@ -314,11 +316,17 @@ public:
     enum class ShelfLight : uint8_t { NotOfTheShelf, Dark, There, Chosen };
     std::optional<Hold> shelfInHand() const;
     int shelfFamily() const { return m_shelfFamily; }
+    int kitFamily() const { return m_kitFamily; }
+    int familyInHand(Hold hold) const { return hold == Hold::Live ? m_shelfFamily : m_kitFamily; }
     ShelfLight shelfLight(int note) const;
     ShelfPlace chosenSound() const;
     ShelfPlace chosenKit() const { return soundShelf().kitThatPlays(); }
     void chooseSound(ShelfPlace p, ParamStore& ps);
     void chooseKit(ShelfPlace p);
+    void nextShape(ParamStore& ps);
+    int shapeOnThePad(int note) const;
+    int soundShape() const { return m_synth ? m_synth->shape() : 0; }
+    const char* soundShapeName() const { return m_synth ? m_synth->shapeName() : ""; }
     uint32_t loopsInHand() const;
     float heldMoveAt(int dial, float place01) const;
     bool heldDialRepeats(int dial) const;
@@ -478,6 +486,18 @@ public:
     float inputLevel(int input, ParamStore& ps) const;
     bool inputRecordable(int input) const { return m_inputRecordable[input]; }
     void onQuantModePadPress(ParamStore& ps);
+    bool landingGathers() const { return m_landing.collects(); }
+    bool landingWaits() const { return m_landing.waits(); }
+    bool landingIsChosen() const { return m_landing.anything(); }
+    bool landsOnTheNextBar(int looper) const { return (m_landing.loops() >> looper & 1u) != 0; }
+    bool looperPlaysAfterTheLanding(int looper) const {
+        const bool now = m_landing.preset() >= 0 ? (m_presets.mask(m_landing.preset()) >> looper & 1u) != 0 : m_looperPlaying[looper];
+        return now != landsOnTheNextBar(looper);
+    }
+    int presetOfTheLanding() const { return m_landing.preset(); }
+    bool buildRuns() const { return m_ride.runs(); }
+    double buildBarsLeft() const { return m_ride.runs() ? m_rideBarsLeft : 0.0; }
+    bool buildLengthsAreOffered() const { return stationIsHeld() && m_pressedStation == FxBank::Build && m_masterLenSamples != 0; }
     bool quantAllBeats() const { return m_quantAllBeats; }
     void onAutomationPress(unsigned now_ms);
     void onAutomationRelease(unsigned now_ms);
@@ -703,6 +723,10 @@ private:
     static ShelfPlace shelfPlaceOf(Hold hold, int family, int note);
     std::bitset<kApcRows * kApcCols> m_shelfPads;
     int m_shelfFamily = 0;
+    int m_kitFamily = 0;
+    std::array<int, kSoundShelves> m_lastFamilyOn{};
+    void openFamily(int family);
+    void openShelf(int shelf) { openFamily(shelf * kShelfFamilies + m_lastFamilyOn[(size_t)shelf]); }
     std::optional<uint32_t> m_movesKept;
     unsigned m_movesKeptAt = 0;
     uint32_t m_synthSoundChanges = 0;
@@ -759,6 +783,28 @@ private:
     int m_shuffleMode = 0;
     Automation m_automation;
     bool m_wholeLoopHeld = false;
+    Landing m_landing;
+    std::bitset<kApcRows * kApcCols> m_landingPads;
+    RideClock m_ride;
+    int m_rideAsked = 0;
+    bool m_rideEnds = false;
+    int m_rideOrder = 0;
+    double m_rideBarsLeft = 0.0;
+    int m_barsSaid = 0;
+    double m_lastBeat = 0.0;
+    double m_lastBpm = 0.0;
+    unsigned m_lastBeatMs = 0;
+    void startBuild(int length);
+    void endBuild();
+    bool takesForTheLanding(int note);
+    void quantisePadLetGo(ParamStore& ps, class LinkBridge* link);
+    void landNow(ParamStore& ps);
+    void followRideAndLanding(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class Lv2Host* homeFx);
+    struct SessionBeat { bool valid = false; double beat = 0.0; double bpm = 0.0; };
+    SessionBeat sessionBeat(const class LinkBridge* link) const;
+    void hearTheLoops(const GridTelemetry& telemetry, ParamStore& ps);
+    LoopBeat m_loopBeat;
+    int64_t m_beatAskedAtMicros = 0;
     int m_pitchKnobAt = 64 << 7;
     int m_pitchHeardAt = 64 << 7;
     int pitchWithoutAJump(int place);
@@ -961,6 +1007,11 @@ private:
     void updateLocalTransport(class LinkBridge* link);
 };
 
+inline int soundShelfOf(int note) {
+    const int looper = gridLooperIndex(note / kApcCols, note % kApcCols);
+    return looper >= 0 && looper < kSoundShelves ? looper : kNothingChosen;
+}
+
 inline int shelfFamilyOf(int note) {
     for (int g = 0; g < kShelfFamilies; g++) if (note == kApcBeatPadNotes[kShelfFamilies - 1 - g]) return g;
     return kNothingChosen;
@@ -980,14 +1031,17 @@ inline ShelfPlace ApcGrid::shelfPlaceOf(Hold hold, int family, int note) {
     return { family, kind * kShelfPlacesInAKind + looper % kShelfPlacesInAKind };
 }
 
+inline int ApcGrid::shapeOnThePad(int note) const { return shelfInHand() == Hold::Live && soundShelfOf(note) < 0 ? soundShape() : 0; }
+
 inline ShelfPlace ApcGrid::chosenSound() const { return m_synth ? soundShelf().placeOfSynthSound(m_synth->patchState().sound) : ShelfPlace{}; }
 
 inline ApcGrid::ShelfLight ApcGrid::shelfLight(int note) const {
     const std::optional<Hold> hold = shelfInHand();
     if (!hold) return ShelfLight::NotOfTheShelf;
-    if (const int family = shelfFamilyOf(note); family >= 0) return family == m_shelfFamily ? ShelfLight::Chosen : ShelfLight::There;
+    if (const int family = shelfFamilyOf(note); family >= 0) return family == familyInHand(*hold) % kShelfFamilies ? ShelfLight::Chosen : ShelfLight::There;
+    if (const int shelf = soundShelfOf(note); shelf >= 0 && *hold == Hold::Live) return shelf == m_shelfFamily / kShelfFamilies ? ShelfLight::Chosen : ShelfLight::There;
     if (gridLooperIndex(note / kApcCols, note % kApcCols) < 0) return ShelfLight::NotOfTheShelf;
-    const ShelfPlace p = shelfPlaceOf(*hold, m_shelfFamily, note);
+    const ShelfPlace p = shelfPlaceOf(*hold, familyInHand(*hold), note);
     const bool isSound = *hold == Hold::Live;
     if (!(isSound ? soundShelf().synthSound(p) >= 0 : soundShelf().hasKit(p))) return ShelfLight::Dark;
     const ShelfPlace chosen = isSound ? chosenSound() : chosenKit();

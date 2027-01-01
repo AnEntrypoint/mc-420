@@ -56,7 +56,8 @@ public:
     float dial(int layer, int dial) const;
     int knobDial(int layer, int knob) const { return synthpatch::knobDialAt(layer, sound(), knob); }
     const char* knobName(int layer, int knob) const { return patchDialName(knobDial(layer, knob)); }
-    float knobBase(int layer, int knob) const { const int n = knobDial(layer, knob); return synthpatch::Patch::toDial(n, m_patch.base(n)); }
+    float knobBase(int layer, int knob) const { return knobOf(layer, knob, m_patch.base(knobDial(layer, knob))); }
+    SweetTravel travel(int layer, int knob) const { return synthpatch::travelAt(layer, sound(), knob); }
     static bool hasPatchDial(int n) { return synthpatch::Patch::has(n); }
     static const char* patchDialName(int n) { return synthpatch::Patch::dialName(n); }
     float patchDial(int n) const { return m_patch.value(n); }
@@ -65,8 +66,11 @@ public:
     void setPatchDial(int n, float v01);
     void stepFamily(int by) { recallSound(m_patch.familyBy(by)); }
     void stepSound(int by) { recallSound(m_patch.soundBy(by)); }
-    void soundAsItCame() { recallSound(m_patch.sound()); }
-    void recallSound(int index) { recallPatch(synthpatch::Patch::baseOf(index)); }
+    void soundAsItCame() { recallSound(m_patch.sound(), m_patch.shape()); }
+    void recallSound(int index, int shape = 0) { recallPatch(synthpatch::Patch::baseOf(index, shape)); }
+    void nextShape() { recallSound(sound(), (shape() + 1) % kSoundShapes); }
+    int shape() const { return m_patch.shape(); }
+    const char* shapeName() const { return m_patch.shapeName(); }
     void recallPatch(const synthpatch::State& state);
     synthpatch::State patchState() const { return m_patch.state(); }
     int sound() const { return m_patch.sound(); }
@@ -124,6 +128,8 @@ private:
     struct Job { QueueEnds ends; uint32_t startsAtLeast; int64_t dueNs; };
     bool push(const Event& e);
     void sendPatchDial(int n, float v01);
+    float knobOf(int layer, int knob, float place) const { return travel(layer, knob).knobAt(synthpatch::Patch::toDial(knobDial(layer, knob), place)); }
+    float placeOf(int layer, int knob, float turned) const { return synthpatch::Patch::fromDial(knobDial(layer, knob), travel(layer, knob).valueAt(turned)); }
     void pushTimed(int offset, const Event& e);
     QueueEnds queueEnds() const { return { m_head.load(std::memory_order_acquire), m_timedHead.load(std::memory_order_acquire) }; }
     void drain(uint32_t end, uint32_t startsAtLeast);

@@ -35,6 +35,7 @@ static DisplayStatus randomStatus(std::mt19937& rng) {
     s.usbRec = rng() & 1; s.quantAll = rng() & 1; s.inputRec[0] = rng() & 1; s.inputRec[1] = rng() & 1;
     s.linkPeers = (int)(rng() % 4);
     s.keyHarmony = rng() % 2 ? 0 : (int)(rng() % 13 | (rng() % 2) << 4 | (rng() % 8) << 5 | (rng() % 12) << 8);
+    s.barsToTheDrop = rng() % 2 ? 0 : (int)(rng() % 18);
     s.inLevel = pick(rng, {0.0f, 0.0039f, 0.00398f, 0.00399f, 0.004f, 0.01f, 1.0f}, 0.0f, 1.0f);
     s.outLevel = pick(rng, {0.0f, 0.0039f, 0.00398f, 0.00399f, 0.004f, 0.01f, 1.0f}, 0.0f, 1.0f);
     s.cpuPct = pick(rng, {0.0f, 89.99f, 90.0f, 90.01f, 99.9f, 100.0f}, 0.0f, 100.0f);

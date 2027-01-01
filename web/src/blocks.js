@@ -3,7 +3,7 @@ import { frame, METRONOME } from './link.js';
 import { KEYS_TAKE, NOTE, LOOPS, REPEAT_NOTES, loopNote, arrangeNote, dialLabels, dialPageName, ledColour, ledBlinks, pitchName } from './catalog.js';
 import { press, release, pressable, holdable, notePad, holdOrLatch, dial, setSustain, undoOnInstrument, toggleLatch, saveOnInstrument, loadPerformance, listPerformances, withShift, tapNote } from './surface.js';
 import { el, setText, setFlag, trouble, toast } from './dom.js';
-import { mirrorBlock } from './mirror.js';
+import { instrument, mirrorBlock } from './mirror.js';
 import { signOnPad } from './shift.js';
 
 const lamp = (node, velocity) => { setFlag(node, 'led', ledColour(velocity)); setFlag(node, 'blink', ledBlinks(velocity)); };
@@ -42,9 +42,10 @@ function loops() {
         c.loop = frame.loop(i);
         const velocity = frame.led(loopNote(i)), state = c.loop.recording ? 'recording' : c.loop.playing && c.loop.content ? 'playing' : c.loop.content ? 'paused' : 'empty';
         setFlag(c.pad, 'state', state);
+        setFlag(c.pad, 'soon', frame.turnsSoon(i) ? (c.loop.playing ? 'stops' : 'starts') : '');
         lamp(c.pad, state === 'empty' ? velocity : 0);
         if (!c.loop.recording) c.since = null;
-        if (!c.loop.recording) setText(c.size, c.loop.content && c.loop.beats ? beatsText(c.loop.beats) : '');
+        if (!c.loop.recording) setText(c.size, frame.turnsSoon(i) ? (c.loop.playing ? 'stops' : 'starts') : c.loop.content && c.loop.beats ? beatsText(c.loop.beats) : '');
         c.back.frame();
         const level = Math.round(c.loop.level * 20) / 20;
         if (level !== c.level) { c.level = level; c.glow.style.opacity = level; }
@@ -67,6 +68,10 @@ function loops() {
   };
 }
 
+const OUTSIDE_THE_SWEET = 0.15;
+const sweetOf = (i) => (frame.sweetFrom(i) || frame.sweetTo(i) ? [frame.sweetFrom(i) ? OUTSIDE_THE_SWEET : 0, frame.sweetTo(i) ? 1 - OUTSIDE_THE_SWEET : 1] : [0, 0]);
+const shapeWord = () => (frame.soundShape() > 0 ? ' · ' + (instrument.shelf?.shapes[frame.soundShape()] ?? '') : '');
+
 function dials() {
   const knobs = Array.from({ length: 8 }, (_, i) => dial(i)), title = el('span.block-note');
   const bank = (note, label) => notePad(note, label);
@@ -81,8 +86,8 @@ function dials() {
       const page = frame.dialPage(), sequence = frame.flag('pattern');
       const synthDials = page === 5 || page === 6 ? Array.from({ length: 8 }, (_, i) => frame.synthDial(i)) : null;
       const labels = dialLabels(page, sequence, synthDials);
-      knobs.forEach((k, i) => k.update(labels[i] ?? ''));
-      setText(title, page === 5 || page === 6 ? frame.synthSound() : page === 1 || page === 3 || page > 5 ? dialPageName(page, sequence) : '');
+      knobs.forEach((k, i) => k.update(labels[i] ?? '', ...(page === 5 && labels[i] ? sweetOf(i) : [0, 0])));
+      setText(title, page === 5 || page === 6 ? frame.synthSound() + shapeWord() : page === 1 || page === 3 || page > 5 ? dialPageName(page, sequence) : '');
       banks.forEach((b, i) => { setFlag(b, 'chosen', page >> 1 === i && page < 5); });
       setFlag(synth, 'chosen', page === 5 || page === 6);
       setFlag(pattern, 'chosen', page === 7);

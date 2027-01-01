@@ -54,7 +54,7 @@ void aPadChoosesASound() {
     const int before = d.sound();
     const bool live = d.grid->liveEngaged();
     d.down(kLive);
-    check(d.grid->shelfFamily() == 0 && d.grid->shelfLight(39) == Light::Chosen && d.grid->shelfLight(31) == Light::There && d.grid->shelfLight(kApcLooperNote(0)) == Light::Dark, "LIVE held: a family is lit, the lowest row is dark");
+    check(d.grid->shelfFamily() == 0 && d.grid->shelfLight(39) == Light::Chosen && d.grid->shelfLight(31) == Light::There && d.grid->shelfLight(kApcLooperNote(0)) == Light::Chosen && d.grid->shelfLight(kApcLooperNote(1)) == Light::There, "LIVE held: a family is lit, and a shelf in the lowest row");
     d.tap(31);
     check(d.sound() == before && d.grid->shelfFamily() == 1, "a family pad only looks");
     check(d.grid->shelfLight(padOf(1, 3)) == Light::Dark && d.grid->shelfLight(padOf(1, 2)) == Light::There, "a place without a sound is dark");
@@ -69,6 +69,61 @@ void aPadChoosesASound() {
     d.tap(kApcBtnPlay);
     d.up(kApcBtnShift);
     check(d.sound() == before && d.loops() == 1u, "SHIFT + PLAY brings the sound before back");
+}
+
+void theLowestRowChoosesAShelf() {
+    Player d;
+    for (int number = kFirstSoundNumber; number < kFirstSoundNumber + kNumberedSounds; number++) offerCanonicalSound(number);
+    offerTheOtherShelves();
+    d.record(0, 2000);
+    const int before = d.sound();
+    d.down(kLive);
+    d.tap(kApcLooperNote(2));
+    check(d.sound() == before && d.grid->looperPlaying(0) && d.grid->shelfFamily() == 8, "a shelf pad only looks, and opens on its first family");
+    d.tap(23);
+    check(d.grid->shelfFamily() == 10 && std::string(kSoundFamilyNames[10]) == "LOFI", "the right column chooses among the shelf's own four families");
+    d.tap(padOf(2, 1));
+    check(d.sound() == kSoundAtPlace[10 * 16 + 9] && std::string(d.synth.familyName()) == "LOFI" && d.grid->shelfLight(padOf(2, 1)) == Light::Chosen, "a pad plays the sound of that place");
+    d.tap(kApcLooperNote(0));
+    check(d.grid->shelfFamily() == 0 && d.grid->shelfLight(padOf(2, 1)) == Light::There, "another shelf shows its own sounds, none of them chosen");
+    d.tap(kApcLooperNote(2));
+    check(d.grid->shelfFamily() == 10, "a shelf opens where it was left");
+    d.up(kLive);
+    std::set<int> reached;
+    for (int shelf = 0; shelf < kSoundShelves; shelf++)
+        for (int family = 0; family < kShelfFamilies; family++)
+            for (int place = 0; place < kSoundsInAFamily; place++) {
+                d.down(kLive);
+                d.tap(kApcLooperNote(shelf));
+                d.tap(kApcBeatPadNotes[kShelfFamilies - 1 - family]);
+                d.tap(padOf(place / 4, place % 4));
+                d.up(kLive);
+                reached.insert(d.sound());
+            }
+    check((int)reached.size() == SurgeSynth::soundCount(), "every sound of the synth is on a pad");
+}
+
+void theLitSoundHasFourShapes() {
+    StockedPlayer d;
+    d.down(kLive);
+    d.tap(padOf(1, 1));
+    check(d.grid->soundShape() == 0 && d.sound() == 5, "a sound opens plain");
+    d.tap(padOf(1, 1));
+    check(d.grid->soundShape() == 1 && d.sound() == 5 && std::string(d.grid->soundShapeName()) == "BRIGHT" && d.grid->shapeOnThePad(padOf(1, 1)) == 1, "its lit pad pressed again gives the same sound in its next shape");
+    const synthpatch::State bright = d.synth.patchState();
+    d.tap(padOf(1, 1));
+    d.tap(padOf(1, 1));
+    check(d.grid->soundShape() == 3, "and the next");
+    d.up(kLive);
+    d.down(kApcBtnShift);
+    d.tap(kApcBtnPlay);
+    d.up(kApcBtnShift);
+    check(d.grid->soundShape() < 3 && d.sound() == 5, "SHIFT + PLAY takes a shape back");
+    d.synth.recallPatch(bright);
+    d.down(kLive);
+    d.tap(padOf(1, 2));
+    check(d.grid->soundShape() == 0 && d.sound() == 6, "another sound opens plain again");
+    d.up(kLive);
 }
 
 void aPadKeepsWhatItWasPressedAs() {
@@ -140,7 +195,7 @@ void drumChoosesAKit() {
     StockedPlayer d;
     d.down(kDrum);
     d.tap(23);
-    check(d.grid->shelfFamily() == 2 && d.grid->shelfLight(padOf(0, 0)) == Light::There && d.grid->shelfLight(padOf(0, 3)) == Light::Dark && d.grid->shelfLight(padOf(1, 0)) == Light::Dark, "DRUM held: the family's kits are in the top row");
+    check(d.grid->kitFamily() == 2 && d.grid->shelfLight(padOf(0, 0)) == Light::There && d.grid->shelfLight(padOf(0, 3)) == Light::Dark && d.grid->shelfLight(padOf(1, 0)) == Light::Dark, "DRUM held: the family's kits are in the top row");
     check(d.askedKit() == -1, "the family pad only looks");
     d.tap(padOf(0, 2));
     check(d.askedKit() == 17 && d.loops() == 0u, "the third kit of ROOTS is asked for by its number");
@@ -204,6 +259,8 @@ int main() {
     everyNumberHasOnePlace();
     anEmptyShelfChangesNothing();
     aPadChoosesASound();
+    theLowestRowChoosesAShelf();
+    theLitSoundHasFourShapes();
     aPadKeepsWhatItWasPressedAs();
     theFamilyChangesUnderAHeldPad();
     theFirstMomentCounts();

@@ -695,6 +695,7 @@ static LooperParamSlots looperParamSlotsOf(ParamStore& params) {
 }
 
 static void offerCuratedShelf() {
+    offerTheOtherShelves();
     std::string text;
     JsonValue shelf;
     if (!readTextFile("/opt/aloop/web/shelf.json", text, 1u << 20) || !JsonValue::parse(text, shelf)) return;
@@ -895,6 +896,7 @@ static void* worker(void*) {
     const int fxBankSlot = slotNamed("cmd/fx_bank");
     const int quantAllBeatsSlot = slotNamed(kQuantAllBeatsParam);
     const int keyHarmonySlot = slotNamed(kKeyHarmonyParam);
+    const int barsToTheDropSlot = slotNamed(kBarsToTheDropParam);
     int inputRecordableSlot[kApcInputRouteCount];
     for (int c = 0; c < kApcInputRouteCount; c++) inputRecordableSlot[c] = slotNamed(inputRecordableParamName(c));
     const float kFoldStepPerSample = 1.0f / (kFoldRampSeconds * (float)g_cfg.sampleRate);
@@ -2094,6 +2096,7 @@ static void* worker(void*) {
                 if (fxBankSlot >= 0 && g_params) g_telem.fxBank = g_params->getBySlot(fxBankSlot);
                 if (quantAllBeatsSlot >= 0 && g_params) g_telem.quantAllBeats = g_params->getBySlot(quantAllBeatsSlot);
                 if (keyHarmonySlot >= 0 && g_params) g_telem.keyHarmony = g_params->getBySlot(keyHarmonySlot);
+                if (barsToTheDropSlot >= 0 && g_params) g_telem.barsToTheDrop = g_params->getBySlot(barsToTheDropSlot);
             }
             if (SurgeSynth* synth = g_synth.load(std::memory_order_acquire)) {
                 timespec synthStartTs; clock_gettime(CLOCK_MONOTONIC, &synthStartTs);

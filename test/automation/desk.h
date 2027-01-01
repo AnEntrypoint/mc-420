@@ -29,7 +29,9 @@ Lv2Host* AudioThread::homeFx() const { return nullptr; }
 void LinkBridge::imposeTempo(double) {}
 void LinkBridge::resetTempoAuthority() {}
 void LinkBridge::setLocalTransportPlaying(bool) {}
+#ifndef ALOOP_DESK_KEEPS_A_BEAT
 LinkBridge::BeatNow LinkBridge::beatNow() const { return {}; }
+#endif
 LinkSnapshot LinkBridge::audioRead() const { return {}; }
 bool PerformanceStore::save(const PerformanceControls&) { return false; }
 void PerformanceStore::refreshList() {}
@@ -61,6 +63,7 @@ struct Desk {
     double beganAt[kLooperCount] = {};
     float writeIdx[kLooperCount] = {}, flags[kLooperCount] = {}, wrapLen[kLooperCount] = {}, readPos[kLooperCount] = {};
     double speed = 1.0;
+    LinkBridge* link = nullptr;
 
     Desk() {
         ApcGrid::bindAll(ps);
@@ -92,11 +95,11 @@ struct Desk {
         }
         if (now / kStepMicros % 10 == 0) poll();
     }
-    void poll() { grid->pollHolds(ms(), GridTelemetry{ writeIdx, flags, wrapLen, 0.0f, readPos, now }, ps, nullptr, nullptr); }
+    void poll() { grid->pollHolds(ms(), GridTelemetry{ writeIdx, flags, wrapLen, 0.0f, readPos, now }, ps, link, nullptr); }
     void wait(int milliseconds) { for (int i = 0; i < milliseconds; i++) step(); }
     void send(uint8_t type, int d1, int d2) {
         currentPressMicros() = now;
-        dispatchGridMessage(*grid, MidiMsg{ type, 0, (uint8_t)d1, (uint8_t)d2 }, ms(), ps, nullptr, nullptr, nullptr);
+        dispatchGridMessage(*grid, MidiMsg{ type, 0, (uint8_t)d1, (uint8_t)d2 }, ms(), ps, link, nullptr, nullptr);
     }
     void down(int note) { send(kNoteOn, note, 127); step(); }
     void up(int note) { send(kNoteOff, note, 0); step(); }

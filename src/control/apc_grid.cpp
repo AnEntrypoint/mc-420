@@ -47,14 +47,14 @@ constexpr const char* kLooperFieldNames[kLooperFieldCount] = {
 enum class GridParam : uint8_t {
     PitchBend, PitchBendEngaged, KeysMultimode, MicrorepeatDiv, MonitorFold, Formant, LpSlope,
     ShuffleMode, GateMode, FxBank, ClearAll, MasterLen, MasterLooper, RecordedBpm, RecordedBeats,
-    Sustain, SustainLatch, QuantAllBeats, Input1Recordable, Input2Recordable, KeyHarmony,
+    Sustain, SustainLatch, QuantAllBeats, Input1Recordable, Input2Recordable, KeyHarmony, BarsToTheDrop,
 };
-constexpr int kGridParamCount = (int)GridParam::KeyHarmony + 1;
+constexpr int kGridParamCount = (int)GridParam::BarsToTheDrop + 1;
 constexpr const char* kGridParamNames[kGridParamCount] = {
     "fx/pitchbend", "fx/pitchbend_engaged", "fx/keys/multimode", "fx/microrepeat_div", "fx/monitorfold", "fx/formant", "fx/lpslope",
     "fx/shuffle/mode", "fx/gate/mode", "cmd/fx_bank", "cmd/clearall", "cmd/master_len", "cmd/master_looper", "cmd/recorded_bpm", "cmd/recorded_beats",
     "cmd/sustain", "cmd/sustain_latch", kQuantAllBeatsParam, "cmd/input1_recordable", "cmd/input2_recordable",
-    kKeyHarmonyParam,
+    kKeyHarmonyParam, kBarsToTheDropParam,
 };
 
 static GridParam inputRecordableParam(int input) {
@@ -226,6 +226,7 @@ void ApcGrid::bindAll(ParamStore& ps) {
     ps.bind("cmd/input2_recordable", inputRecordableAtBoot(1) ? 1.0f : 0.0f);
     ps.bind("cmd/fx_bank", 0.0f);
     ps.bindHeld(kKeyHarmonyParam);
+    ps.bindHeld(kBarsToTheDropParam);
     ps.bind(kQuantAllBeatsParam, loadQuantAllBeats() ? 1.0f : 0.0f);
     fprintf(stderr, "[quant] %s at boot\n", loadQuantAllBeats() ? "accept-all-beats" : "exponent-list");
     fprintf(stderr, "[input] input1 %s, input2 %s at boot\n", inputRecordableAtBoot(0) ? "processed-looped" : "passthrough-only", inputRecordableAtBoot(1) ? "processed-looped" : "passthrough-only");
@@ -660,6 +661,10 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
     int row = note / kApcCols, col = note % kApcCols;
     interruptHolds(note);
     if (pressesTheShelf(note, ps)) return;
+    if (takesForTheLanding(note)) {
+        quantiseHoldEnds(ps);
+        return;
+    }
     if (m_automation.isDown() && !m_followsMap) {
         const int host = automationHostOf(note);
         if (host >= 0) {
@@ -677,6 +682,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
 
     if (note == kApcQuantModePadNote) {
         m_wholeLoopHeld = m_quantiseIsHeld = true;
+        m_landing.hold();
         onQuantModePadPress(ps);
         return;
     }
@@ -800,9 +806,13 @@ void ApcGrid::modeVisitEnds() {
     m_modeVisit = {};
 }
 
-void ApcGrid::onPadRelease(int note, unsigned, ParamStore& ps, LinkBridge*, AudioThread*) {
+void ApcGrid::onPadRelease(int note, unsigned, ParamStore& ps, LinkBridge* link, AudioThread*) {
     if (m_shelfPads.test((size_t)note)) {
         m_shelfPads.reset((size_t)note);
+        return;
+    }
+    if (m_landingPads.test((size_t)note)) {
+        m_landingPads.reset((size_t)note);
         return;
     }
     if (automationHostOf(note) >= 0 && m_automation.letGo(automationHostOf(note))) return;
@@ -811,7 +821,7 @@ void ApcGrid::onPadRelease(int note, unsigned, ParamStore& ps, LinkBridge*, Audi
         onInputPad(c, false, ps);
         return;
     }
-    if (note == kApcQuantModePadNote) m_wholeLoopHeld = m_quantiseIsHeld = false;
+    if (note == kApcQuantModePadNote) quantisePadLetGo(ps, link);
     visitEnds(note);
     if (note == kApcPlayModePadNote) modeVisitEnds();
     if (note == kApcParametersPadNote) m_harmonyHold = {};
@@ -967,6 +977,8 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
         setParam(ps, GridParam::RecordedBeats, 0.0f);
         if (link) link->resetTempoAuthority();
     }
+    hearTheLoops(telemetry, ps);
+    followRideAndLanding(now_ms, ps, link, audio ? audio->homeFx() : nullptr);
     followNextLength(now_ms, telemetry, ps, link, audio);
     for (int looper = 0; looper < kLooperCount; looper++)
         m_eraseIsNear[looper] = m_looperHeld[looper] && m_looperHoldErasable[looper] && now_ms - m_looperHoldStart[looper] + kEraseShownMs >= m_looperHoldEraseMs[looper];
@@ -1003,6 +1015,8 @@ void ApcGrid::abandonGestures(unsigned now_ms) {
     m_shelfPads.reset();
     m_metronomePress = {};
     m_wholeLoopHeld = false;
+    m_landingPads.reset();
+    if (m_landing.collects()) m_landing.forget();
     for (int looper = 0; looper < kLooperCount; looper++) {
         m_looperHeld[looper] = false;
         m_looperHoldErasable[looper] = false;
@@ -1034,6 +1048,8 @@ unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
     if (m_dubHeldSince) consider(*m_dubHeldSince + kHoldEraseMs);
     if (m_livePress.down && !m_livePress.onlyLooks) consider(m_livePress.sinceMs + kLiveTapMs);
     if (m_bankFlashReleaseAt != 0) consider(m_bankFlashReleaseAt);
+    if (m_rideAsked || m_rideEnds) soonest = 0;
+    if (m_landing.waits() && m_lastBpm > 1.0) consider(m_lastBeatMs + std::min(1000000u, m_landing.msUntilDue(m_lastBeat, m_lastBpm)));
     if (movesWaitToBeKept()) consider(m_movesKept ? m_movesKeptAt + MovesJournal::kAtMostEveryMs : now_ms);
     for (int looper = 0; looper < kLooperCount; looper++)
         if (m_looperHeld[looper] && m_looperHoldErasable[looper]) consider(m_looperHoldStart[looper] + m_looperHoldEraseMs[looper] - (m_eraseIsNear[looper] ? 0 : kEraseShownMs));
@@ -1041,7 +1057,7 @@ unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
 }
 
 bool ApcGrid::changesWithoutInput() const {
-    if (m_shift || m_play.patternRuns()) return true;
+    if (m_shift || m_play.patternRuns() || m_ride.runs() || m_landing.waits()) return true;
     for (int looper = 0; looper < kLooperCount; looper++)
         if (m_looperRecording[looper] || m_looperFinishTargetPending[looper] > 0.0f) return true;
     for (int p = 0; p < kPresetCount; p++)
@@ -1317,6 +1333,8 @@ StoredMoves ApcGrid::storedMoves() const {
     if (moves.lanes.size() == ofTheLoops) return moves;
     const synthpatch::State patch = m_synth->patchState();
     moves.synthSound = m_synth->soundName();
+    moves.synthShape = m_synth->shapeName();
+    moves.synthKnobsAreSweet = true;
     for (int dial = 0; dial < synthpatch::kDials; dial++) if (synthpatch::Patch::has(dial)) moves.synthDials.emplace_back(synthpatch::Patch::dialName(dial), patch.values[dial]);
     return moves;
 }
@@ -1327,7 +1345,9 @@ void ApcGrid::bringSynthMoves(const StoredMoves& moves) {
     const synthpatch::Sound* const sounds = synthpatch::sounds(count);
     int sound = synthpatch::Patch::kStartSound;
     for (int k = 0; k < count; k++) if (moves.synthSound == sounds[k].name) sound = k;
-    synthpatch::State patch = synthpatch::Patch::baseOf(sound);
+    int shape = 0;
+    for (int k = 0; k < kSoundShapes; k++) if (moves.synthShape == kSoundShapeNames[k]) shape = k;
+    synthpatch::State patch = synthpatch::Patch::baseOf(sound, shape);
     for (const auto& [name, place] : moves.synthDials)
         for (int dial = 0; dial < synthpatch::kDials; dial++) if (name == synthpatch::Patch::dialName(dial)) patch.values[dial] = place;
     m_synth->recallPatch(patch);
@@ -1337,8 +1357,16 @@ void ApcGrid::bringSynthMoves(const StoredMoves& moves) {
         lane.value = stored.stands;
         lane.under = stored.under;
         lane.cells = stored.cells;
-        for (int move = 0; move < 2 * kFxKnobCount; move++)
-            if (stored.name == synthMoveName(move, sound) || synthMoveWasNamedLegacy(stored.name, move)) m_synthMoves.bringLane(0, move, lane, stored.looper);
+        for (int move = 0; move < 2 * kFxKnobCount; move++) {
+            if (stored.name != synthMoveName(move, sound) && !synthMoveWasNamedLegacy(stored.name, move)) continue;
+            if (!moves.synthKnobsAreSweet) {
+                const SweetTravel travel = synthpatch::travelAt(move / kFxKnobCount, sound, move % kFxKnobCount);
+                lane.value = travel.knobAt(lane.value);
+                for (float& cell : lane.cells) cell = travel.knobAt(cell);
+            }
+            m_synthMoves.bringLane(0, move, lane, stored.looper);
+            break;
+        }
     }
 }
 
@@ -1722,6 +1750,8 @@ void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
 }
 void ApcGrid::onStopImmediate(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     interruptHolds(kApcBtnStopAll);
+    m_landing.forget();
+    endBuild();
     m_play.stopPattern();
     for (int lp = 0; lp < kLooperCount; lp++) {
         const bool stillOpen = m_looperRecording[lp] && m_looperFinishTargetPending[lp] <= 0.0f;
@@ -1733,6 +1763,8 @@ void ApcGrid::onStopImmediate(unsigned now_ms, ParamStore& ps, LinkBridge* link,
     updateLocalTransport(link);
 }
 void ApcGrid::dropLoops(unsigned, ParamStore& ps, AudioThread* audio, bool finishRecordings) {
+    m_landing.forget();
+    endBuild();
     for (int lp = 0; lp < kLooperCount; lp++) {
         bool wasRecording = m_looperRecording[lp];
         m_looperHeld[lp] = false;
@@ -3428,25 +3460,43 @@ bool ApcGrid::pressesTheShelf(int note, ParamStore& ps) {
     m_shelfPads.set((size_t)note);
     if (*hold == Hold::Live) liveOnlyLooks(ps);
     else m_drumTap.forget();
-    if (family >= 0) m_shelfFamily = family;
-    else if (const ShelfPlace p = shelfPlaceOf(*hold, m_shelfFamily, note); *hold == Hold::Live) chooseSound(p, ps);
+    const int shelf = soundShelfOf(note);
+    if (family >= 0) *hold == Hold::Live ? openFamily(m_shelfFamily / kShelfFamilies * kShelfFamilies + family) : openFamily(family);
+    else if (shelf >= 0 && *hold == Hold::Live) openShelf(shelf);
+    else if (const ShelfPlace p = shelfPlaceOf(*hold, familyInHand(*hold), note); *hold == Hold::Live) {
+        const bool again = p.there() && m_synth && m_synthEngaged && soundShelf().synthSound(p) == m_synth->sound();
+        again ? nextShape(ps) : chooseSound(p, ps);
+    }
     else chooseKit(p);
     return true;
+}
+
+void ApcGrid::openFamily(int family) {
+    m_shelfFamily = family;
+    m_lastFamilyOn[(size_t)(family / kShelfFamilies)] = family % kShelfFamilies;
+    if (family < kShelfFamilies) m_kitFamily = family;
 }
 
 void ApcGrid::chooseSound(ShelfPlace p, ParamStore& ps) {
     const int sound = soundShelf().synthSound(p);
     if (!m_synth || sound < 0) return;
-    m_shelfFamily = p.family;
+    openFamily(p.family);
     keepSynthForUndo();
     m_synth->recallSound(sound);
     if (!m_synthEngaged && !m_followsMap) onSynthGesture(ps);
     refreshUndoAvailable();
 }
 
+void ApcGrid::nextShape(ParamStore&) {
+    keepSynthForUndo();
+    m_synth->nextShape();
+    m_synthSoundChanges++;
+    refreshUndoAvailable();
+}
+
 void ApcGrid::chooseKit(ShelfPlace p) {
     if (!soundShelf().hasKit(p)) return;
-    m_shelfFamily = p.family;
+    m_kitFamily = p.family;
     m_kitButton = -1;
     m_factoryKit = -1;
     soundShelf().askForKit(p);
@@ -3594,6 +3644,7 @@ void ApcGrid::letSynthMovesGo() {
 
 void ApcGrid::everythingToBase(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     m_dubHeldSince.reset();
+    endBuild();
     beginBackToBase();
     letSynthMovesGo();
     for (const SoundBank bank : { SoundBank::Dub, SoundBank::DubShift, SoundBank::Build, SoundBank::BuildHold, SoundBank::Cloud, SoundBank::CloudHold, kMixBank })
@@ -3853,12 +3904,15 @@ void ApcGrid::onStationRelease(FxBank station, unsigned now_ms, ParamStore& ps, 
     m_pressedStation.reset();
     const int page = pageOfTheHeld(station);
     if (m_heldPage != page || letGoOfPage(page)) return;
+    const bool endsABuild = station == FxBank::Build && m_ride.runs();
+    if (endsABuild) endBuild();
     if (dialPage() != (int)(station == FxBank::Dub ? SoundBank::Dub : station == FxBank::Build ? SoundBank::Build : SoundBank::Cloud)) {
         selectStation(station, now_ms, ps);
         return;
     }
     if (station == FxBank::Dub) return;
     const bool dropped = station == FxBank::Build ? m_droppedBuild.dropped : m_droppedCloud.dropped;
+    if (endsABuild && (dropped || !stationSounds(station))) return;
     if (dropped) bringStationBack(station, true, ps, sampler, homeFx);
     else dropStation(station, true, ps, sampler, homeFx);
 }
@@ -3887,6 +3941,10 @@ void ApcGrid::onShuffleButtonPress(int note, ParamStore& ps, LinkBridge* link) {
     }
     int i = shuffleButtonIndex(note);
     if (i < 0) return;
+    if (i > 0 && buildLengthsAreOffered()) {
+        startBuild(i - 1);
+        return;
+    }
     if (i == 0 && !m_followsMap) m_metronomePress = { true, false, m_shuffleMode, link };
     m_shuffleMode = (m_shuffleMode == i + 1) ? 0 : i + 1;
     setParam(ps, GridParam::ShuffleMode, (float)m_shuffleMode);
@@ -3972,6 +4030,91 @@ void ApcGrid::followInputRoutes(ParamStore& ps) {
     }
     fprintf(stderr, "[input] audio interface changed: %s\n",
             forced ? "KO2 is the audio interface, both inputs forced processed-looped" : "inputs restored to the stored modes");
+}
+
+ApcGrid::SessionBeat ApcGrid::sessionBeat(const LinkBridge* link) const {
+    if (const LinkBridge::BeatNow now = link ? link->beatNow() : LinkBridge::BeatNow{}; now.valid) return { true, now.beat, now.bpm };
+    return { m_loopBeat.runs(), m_loopBeat.at(m_beatAskedAtMicros), m_loopBeat.bpm() };
+}
+
+void ApcGrid::hearTheLoops(const GridTelemetry& telemetry, ParamStore& ps) {
+    m_beatAskedAtMicros = telemetry.atMicros;
+    const int master = (int)getParam(ps, GridParam::MasterLooper);
+    const double beats = getParam(ps, GridParam::RecordedBeats), length = getParam(ps, GridParam::MasterLen);
+    if (master < 0 || master >= kLooperCount || !telemetry.looperReadPos || m_masterLenSamples == 0 || beats <= 0.0 || length <= 1.0 || telemetry.looperWrapLen[master] <= 1.0f) return m_loopBeat.lose();
+    const double beatLength = length / beats;
+    m_loopBeat.hear(telemetry.atMicros, telemetry.looperReadPos[master] / beatLength, telemetry.looperWrapLen[master] / beatLength, getParam(ps, GridParam::RecordedBpm));
+}
+
+bool ApcGrid::takesForTheLanding(int note) {
+    if (!m_landing.collects() || m_followsMap || m_shift || m_masterLenSamples == 0) return false;
+    const int row = note / kApcCols, col = note % kApcCols;
+    const int looper = gridLooperIndex(row, col), preset = gridPresetIndex(row, col);
+    if (looper >= 0 && m_looperHasContent[looper] && !m_looperRecording[looper]) m_landing.turn(looper);
+    else if (preset >= 0 && m_presets.hasArrangement(preset)) m_landing.choose(preset);
+    else return false;
+    m_landingPads.set((size_t)note);
+    return true;
+}
+
+void ApcGrid::quantisePadLetGo(ParamStore& ps, LinkBridge* link) {
+    m_wholeLoopHeld = m_quantiseIsHeld = false;
+    if (!m_landing.collects()) return;
+    m_beatAskedAtMicros = std::max(m_beatAskedAtMicros, currentPressMicros());
+    const SessionBeat now = sessionBeat(link);
+    m_landing.letGo(now.beat);
+    if (!m_landing.waits()) return;
+    if (!now.valid) landNow(ps);
+    else if (m_ride.runs()) m_landing.landAt(m_ride.endBeat());
+}
+
+void ApcGrid::landNow(ParamStore& ps) {
+    uint32_t mask = 0;
+    for (int looper = 0; looper < kLooperCount; looper++) if (looperPlaysAfterTheLanding(looper)) mask |= 1u << looper;
+    applyMask(mask, ps);
+    m_landing.forget();
+}
+
+void ApcGrid::startBuild(int length) {
+    if (length < 0 || length >= kRideLengths || m_masterLenSamples == 0) return;
+    m_holdWasUsed = true;
+    m_rideAsked = kRideBars[length];
+}
+
+void ApcGrid::endBuild() {
+    m_rideAsked = 0;
+    if (m_ride.runs()) m_rideEnds = true;
+}
+
+void ApcGrid::followRideAndLanding(unsigned now_ms, ParamStore& ps, LinkBridge* link, Lv2Host* homeFx) {
+    const auto order = [&](double beatsLeft) {
+        m_rideOrder++;
+        if (homeFx) Lv2Host::setControlFast(lv2KnobHandles().of(*homeFx, "build/ride"), rideOrder(m_rideOrder, beatsLeft));
+    };
+    const bool anything = m_rideAsked || m_rideEnds || m_ride.runs() || m_landing.waits();
+    if (!anything) return;
+    const SessionBeat now = sessionBeat(link);
+    m_lastBeat = now.beat;
+    m_lastBpm = now.valid ? now.bpm : 0.0;
+    m_lastBeatMs = now_ms;
+    if (!now.valid || m_masterLenSamples == 0) {
+        m_rideAsked = 0;
+        m_rideEnds = m_rideEnds || m_ride.runs();
+    }
+    if (std::exchange(m_rideEnds, false)) {
+        m_ride.end();
+        order(0.0);
+        if (m_landing.waits()) landNow(ps);
+    }
+    if (const int bars = std::exchange(m_rideAsked, 0)) {
+        m_ride.start(now.beat, bars);
+        order(m_ride.endBeat() - now.beat);
+        m_landing.landAt(m_ride.endBeat());
+    }
+    if (m_landing.isDue(now.beat, now.bpm)) landNow(ps);
+    m_ride.follow(now.beat);
+    m_rideBarsLeft = m_ride.barsLeft(now.beat);
+    if (const int bars = (int)std::ceil(m_rideBarsLeft); bars != m_barsSaid) setParam(ps, GridParam::BarsToTheDrop, (float)(m_barsSaid = bars));
 }
 
 void ApcGrid::quantiseHoldEnds(ParamStore& ps) {

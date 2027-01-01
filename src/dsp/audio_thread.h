@@ -115,6 +115,7 @@ public:
         float    fxBank = 0.0f;
         float    quantAllBeats = 0.0f;
         float    keyHarmony = 0.0f;
+        float    barsToTheDrop = 0.0f;
         float    alsaRoundTripSamples = 0.0f;
         float    servoRoundTripSamples = 0.0f;
         float    roundTripTargetSamples = 0.0f;

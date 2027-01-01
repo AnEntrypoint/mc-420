@@ -89,13 +89,23 @@ There is no record mode.
 
 ## A sound or a kit in two presses
 
-- **LIVE held:** the four pads of the right column are the families PSY, PSYDUB, ROOTS and DEEP, from the top. The loop pads are the family's sixteen sounds: a row each of basses, leads, stabs and pads, the best on the left. The lowest row is dark.
-- **DRUM held:** the same family pads; the family's four kits are the top row.
-- **A family pad only looks.** The sound changes with a loop pad, and the synth switches itself on.
+- **LIVE held:** the lowest loop row is four shelves, STYLES, CLUB, SLOW and TOOLS; the four pads of the right column are the shelf's families, from the top; the loop pads above are the family's sixteen sounds: a row each of basses, leads, stabs and pads. 256 sounds, none further than three presses. A shelf opens on the family it was left on.
+- **The lit pad again:** the same sound in its next shape, PLAIN green, BRIGHT red, SOFT green blinking, WILD red blinking.
+- **DRUM held:** the right column is PSY, PSYDUB, ROOTS and DEEP; the family's four kits are the top row.
+- **A shelf or family pad only looks.** The sound changes with a loop pad, and the synth switches itself on.
 - **What a pad was pressed as, it stays:** let go of LIVE first and the pad still neither mutes nor erases. Nor does the held button then count as a tap.
 - **Lights:** green is chosen, yellow is there, dark is not there yet. Without any sound on the shelf the pads keep their usual job.
 - **SHIFT + PLAY** brings the sound before back. A stored arrangement still brings its own kit.
 - Every sound and kit has a fixed number (sounds 25 to 88, kits 7 to 22), which the SMK-420 sends directly.
+
+## The arrangement in few presses
+
+| to | before | now | how |
+| --- | --- | --- | --- |
+| build and drop on the bar | both hands on dials for 8 bars, then a tap in time | 2 | BUILD held, one of three pads; it drops by itself |
+| start and stop several loops on one beat | one press each, by ear | 1 hold, one tap each | QUANT held, the pads, let go |
+| change the arrangement at the drop | 1, in time | 1 hold, 1 tap | the same, while a build runs |
+| false drop | not there | 2 | BUILD held, a length again |
 
 ## Nothing waits to be picked up
 

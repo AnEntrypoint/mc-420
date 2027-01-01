@@ -15,6 +15,15 @@ constexpr int kPortalInputs = 2;
 constexpr uint8_t kPortalNoHold = 0xFF;
 constexpr int kPortalMovePoints = 32;
 constexpr uint8_t kPortalNoShelf = 0xFF;
+constexpr uint16_t kPortalNoPlace = 0xFFFF;
+constexpr uint8_t kPortalNoArrangement = 0xFF;
+
+enum PortalComing : uint8_t {
+    kPortalGathers = 1,
+    kPortalWaitsForTheBar = 2,
+    kPortalWaitsForTheDrop = 4,
+    kPortalBuildLengths = 8,
+};
 constexpr uint8_t kPortalNoSurface = 0xFF;
 constexpr int kPortalFirstInputDial = kPortalDials;
 constexpr int kPortalLeds = 128;
@@ -153,6 +162,14 @@ struct PortalFrame {
     char synthSound[11];
     char synthFamily[11];
     char synthDial[kPortalDials][11];
+    uint16_t chosenPlace;
+    uint8_t soundShape;
+    uint8_t buildBarsX8;
+    uint32_t loopsToTurn;
+    uint8_t arrangementToCome;
+    uint8_t coming;
+    uint8_t sweetFrom;
+    uint8_t sweetTo;
 };
 
 struct PortalKeyboard {
@@ -174,7 +191,7 @@ struct PortalMidiEvent {
 
 static_assert(offsetof(PortalFrame, anchorUs) == 16, "the browser reads the frame by offset");
 static_assert(offsetof(PortalFrame, dial) == 104 && offsetof(PortalFrame, led) == 280 && offsetof(PortalFrame, heldPads) == 482 && offsetof(PortalFrame, held) == 514 && offsetof(PortalFrame, dialRest) == 516 && offsetof(PortalFrame, move) == 540, "the bench on the lab MC-420 reads these places: the frame grows at its end, or kPortalVersion goes up");
-static_assert(sizeof(PortalFrame) == 910, "the browser reads the frame by offset");
+static_assert(sizeof(PortalFrame) == 922, "the browser reads the frame by offset");
 static_assert(sizeof(PortalMidiEvent) == 48, "the browser reads events by offset");
 static_assert(sizeof(PortalFrame) + 1 + kPortalMaxEvents * sizeof(PortalMidiEvent) <= kPortalDatagramMax, "one datagram carries a frame and its events");
 

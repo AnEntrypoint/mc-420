@@ -179,7 +179,7 @@ sound RAVE BITE
 job a ringing band-pass drowned in drive; the strength of each key picks the pitch of the whistle
 plays rave
 keys 36 67
-bank cutoff resonance drive velocity glide interval decay delay
+bank velocity interval glide decay cutoff resonance drive delay
 want ring_share 0.4 1.3 one narrow whistle
 want strength_tone 3 60 the strength moves the whistle
 want noisy 0 0.05 simple waves stay clear in the drive
@@ -192,7 +192,7 @@ sound RAVE DICE
 job one held key and a new whistle on every sixteenth
 plays heldlow
 keys 29 60
-bank motion speed cutoff resonance drive delay glide shape
+bank shape motion glide speed cutoff resonance drive delay
 want ring_move 8 60 the whistle jumps
 want ring_share 0.35 1.3 one narrow whistle
 want step_hz 8 11 steps with the sixteenths
@@ -205,7 +205,7 @@ sound HAND SWEPT
 job a held key opens its own whistle, then the hand takes over on CUTOFF
 plays heldhigh
 keys 36 72
-bank cutoff filt_att envelope resonance drive glide delay reverb
+bank delay glide filt_att envelope cutoff resonance drive reverb
 want ring_move 12 60 the whistle climbs
 want bright_late 900 7000 it ends bright
 want ring_share 0.4 1.3 one narrow whistle
@@ -218,7 +218,7 @@ sound TWIN PEAKS
 job two resonances wander apart and cross, slow and never together
 plays wide
 keys 40 72
-bank motion speed cutoff resonance shape drive glide delay
+bank shape motion glide speed cutoff resonance drive delay
 want bright_move 4 40 the peaks travel
 want level_move 0 24 it keeps speaking
 engine speech harmonic 0 shape 0.45 morph 0.35 filter band cutoff 1100hz resonance 0.2
@@ -230,7 +230,7 @@ sound VOWEL STEP
 job held keys that change their vowel in steps
 plays held
 keys 36 67
-bank motion speed shape morph resonance drive delay glide
+bank shape morph glide motion speed resonance drive delay
 want bright_move 5 60 the vowel jumps
 want step_hz 4 6 steps of an eighth
 engine speech harmonic 0.03 shape 0.5 morph 0.5 filter band cutoff 900hz resonance 0.25
@@ -242,7 +242,7 @@ sound LOOSE BEND
 job overlapping keys slide through a filter on the edge of singing
 plays line
 keys 41 72
-bank glide cutoff resonance envelope drive morph reverb delay
+bank morph delay glide envelope cutoff resonance drive reverb
 want bright_move 3 40 the filter bends with the note
 want tail_s 0.4 8 it hangs in a room
 morph 0.45 filter k35low cutoff 700hz resonance 1 key_track 0.8 drive 0.5
@@ -254,7 +254,7 @@ sound SNAKE
 job a singing resonance high above the note, always a little on the move
 plays wide
 keys 43 74
-bank cutoff glide resonance motion drive free_rate delay reverb
+bank delay motion glide free_rate cutoff resonance drive reverb
 want ring_hz 900 4000 the resonance sings on top
 want ring_share 0.3 1.3 narrow
 want tail_s 0.5 9 dotted echoes
@@ -269,7 +269,7 @@ sound SCREECH
 job a low saw whose peak dives through heavy drive, half a bar at a time
 plays lowshots
 keys 24 60
-bank cutoff envelope filt_dec resonance drive octave delay decay
+bank octave envelope filt_dec decay cutoff resonance drive delay
 want ring_move 12 70 the peak dives
 want bright_start 900 9000 it starts sharp
 want ring_share 0.2 1.3 a peak, not a haze
@@ -282,7 +282,7 @@ sound SCREECH UP
 job the same cry thrown up two octaves into its note
 plays shots
 keys 36 67
-bank pitch_env filt_dec cutoff resonance drive envelope delay reverb
+bank pitch_env delay filt_dec envelope cutoff resonance drive reverb
 want tone_move 6 60 the pitch is thrown
 want bright_move 8 60 the peak opens
 morph 0.45 filter ob24 cutoff 2400hz resonance 1 key_track 0.4 drive 1 envelope -34%
@@ -294,7 +294,7 @@ sound SLOW YELL
 job one long note that opens over a bar
 plays held
 keys 36 64
-bank filt_att envelope cutoff resonance width drive delay reverb
+bank delay width filt_att envelope cutoff resonance drive reverb
 want bright_move 14 60 it opens far
 want attack_ms 0 1700 it is there early
 morph 0.45 interval 0st width 0.35 filter ladder cutoff 240hz resonance 0.7 drive 0.8
@@ -306,7 +306,7 @@ sound WOMP
 job a low push that opens late, with its room behind it
 plays lowshots
 keys 24 55
-bank pitch_env filt_att filt_dec cutoff drive decay reverb shape
+bank shape pitch_env filt_att decay cutoff filt_dec drive reverb
 want bright_move 8 60 it opens and shuts
 want low_db -9 0 it stays low
 engine fold harmonic 0.5 shape 0.12 morph 0.9 filter ladder cutoff 110hz resonance 0.35
@@ -318,7 +318,7 @@ sound FRAME DICE
 job another tone out of the same key on every press
 plays sixteens
 keys 36 72
-bank motion decay harmonic shape cutoff drive bite delay
+bank shape harmonic motion decay cutoff bite drive delay
 want drop_ms 30 700 short
 want strength_tone 2 60 every press differs
 engine wavetable harmonic 0.72 shape 0.5 morph 0.5 filter ladder cutoff 5000hz drive 0.7
@@ -330,7 +330,7 @@ sound NOISE PING
 job hiss that rings at another pitch on every sixteenth, sinking over the bar
 plays held
 keys 36 84
-bank motion cutoff resonance speed filt_dec envelope delay drive
+bank motion speed filt_dec envelope cutoff resonance drive delay
 want ring_share 0.3 1.3 pings, not hiss
 want bright_move 10 60 far apart
 want step_hz 8 11 steps of a sixteenth
@@ -343,7 +343,7 @@ sound BLEEPS
 job a pure tone that jumps through a repeated row of pitches
 plays heldhigh
 keys 48 84
-bank motion speed octave shape harmonic delay vel_shape reverb
+bank shape harmonic speed motion octave vel_shape delay reverb
 want tone_move 8 40 it jumps
 want off_harmonic 0.2 1.1 off the key on purpose
 engine fm harmonic 0.469 shape 0.04 morph 0.5 filter ladder cutoff 9000hz octave 1oct
@@ -357,7 +357,7 @@ sound WET SNAP
 job the pitch falls while a high-pass climbs, from one bent curve
 plays lowshots
 keys 24 60
-bank filt_dec pitch_env cutoff envelope resonance drive delay reverb
+bank pitch_env delay filt_dec envelope cutoff resonance drive reverb
 want tone_move 6 70 the pitch falls
 want drop_ms 80 900 one pluck a key
 morph 0.45 filter k35high cutoff 1500hz resonance 0.8 key_track 0.3 envelope -42%
@@ -369,7 +369,7 @@ sound OFF KEY
 job a squelch that bends over and under the note and lands beside it
 plays shots
 keys 36 72
-bank motion speed cutoff filt_dec resonance drive envelope delay
+bank motion speed filt_dec envelope cutoff resonance drive delay
 want tone_move 6 60 over and under
 want drop_ms 100 1500 it closes
 morph 0.45 filter band cutoff 480hz resonance 0.84 key_track 0.3 envelope 36% filt_dec 380ms
@@ -381,7 +381,7 @@ sound TWO DROPS
 job pitch and filter fall together, twice a beat
 plays held
 keys 36 72
-bank speed motion cutoff resonance drive shape delay width
+bank morph motion speed envelope cutoff resonance drive delay
 want tone_move 6 60 the pitch falls
 want bright_hz 3 24 twice a beat
 morph 0.45 filter band cutoff 700hz resonance 0.82 key_track 0.4 motion 60% speed 1/8
@@ -394,7 +394,7 @@ job a wave so slow that it clicks, thrown about on every sixteenth
 clicks
 plays held
 keys 36 84
-bank motion speed cutoff resonance pitch drive reverb delay
+bank pitch delay speed motion cutoff resonance drive reverb
 want low_db -60 -14 no rumble
 want bright_move 8 70 every step elsewhere
 octave -2oct pitch -24st morph 0.45 filter band cutoff 1000hz resonance 0.9 key_track 0
@@ -407,7 +407,7 @@ job single clicks sung through a moving throat, legato
 clicks
 plays wide
 keys 40 84
-bank cutoff glide motion resonance drive envelope free_rate delay
+bank morph motion free_rate envelope cutoff resonance drive delay
 want low_db -60 -14 no rumble
 want ring_share 0.2 1.3 one throat
 octave -2oct pitch -12st morph 0.45 filter band cutoff 650hz resonance 0.82 key_track 0.2
@@ -420,7 +420,7 @@ job clicks that speed up until they are a tone
 clicks
 plays held
 keys 36 84
-bank filt_att pitch_env cutoff resonance pitch drive delay reverb
+bank pitch pitch_env filt_att delay cutoff resonance drive reverb
 want level_move 3 95 ticks before the tone
 want low_db -60 -10 no rumble
 octave -2oct pitch -24st morph 0.45 filter band cutoff 1200hz resonance 0.82 key_track 0
@@ -434,7 +434,7 @@ sound LASER FALL
 job hiss through a wobbling band that falls to the floor
 plays shots
 keys 36 84
-bank filt_dec motion free_rate cutoff resonance envelope dies reverb
+bank envelope motion dies filt_dec cutoff resonance free_rate reverb
 want bright_move 24 90 it falls far
 want tail_s 0.4 10 the splash after it
 want bright_late 40 3000 it falls to the floor
@@ -447,7 +447,7 @@ sound OVERLOAD
 job a pitch dive with sparks on it, over at once
 plays lowshots
 keys 24 72
-bank filt_dec pitch_env cutoff hit_puff drive decay pitch reverb
+bank pitch pitch_env filt_att decay filt_dec length drive reverb
 want tone_start 500 6000 it starts high
 want drop_ms 60 600 it is short
 engine fm harmonic 0.469 shape 0 morph 0.5 filter ladder cutoff 2800hz resonance 0 key_track 0
@@ -459,7 +459,7 @@ sound CLANG
 job a bullet on steel
 plays hits
 keys 36 84
-bank harmonic decay shape hit_shape cutoff drive reverb length
+bank shape harmonic length decay cutoff resonance drive reverb
 want off_harmonic 0.3 1.1 metal, not a note
 want drop_ms 60 900 it rings briefly
 engine fm harmonic 0.578 shape 0.28 morph 0.5 filter ladder cutoff 9000hz octave 1oct hit_shape 0.45
@@ -472,7 +472,7 @@ sound MEGAPHONE
 job a tone swept through a squeezed horn, up and gone
 plays shots
 keys 36 72
-bank filt_att pitch_env cutoff drive filt_dec dly_time delay reverb
+bank pitch_env dly_time filt_att filt_dec cutoff delay drive reverb
 want tone_move 8 60 the sweep
 want low_db -60 -12 a small horn has no lows
 engine fold harmonic 0.5 shape 0.28 morph 0.5 filter k35high cutoff 520hz resonance 0.55 key_track 0.4
@@ -484,7 +484,7 @@ sound WAILER
 job a siren that swings over and under its key
 plays heldhigh
 keys 41 79
-bank free_rate motion shape cutoff drive glide delay reverb
+bank shape motion glide free_rate cutoff delay drive reverb
 want tone_move 6 40 wide swings
 want level_move 0 14 it never stops
 shape 0.72 morph 0.4 filter k35high cutoff 600hz resonance 0.45 motion 48% free_rate 2.1hz
@@ -496,7 +496,7 @@ sound PICKUP
 job a square that can only jump by octaves
 plays hits
 keys 48 84
-bank speed motion decay shape octave cutoff delay release
+bank shape octave motion decay cutoff speed sub_noise delay
 want tone_move 11 26 octaves
 want drop_ms 100 1500 a short prize
 shape 0.5 morph 1 filter ladder cutoff 7000hz octave 1oct motion 50% speed 1/32 square on
@@ -508,7 +508,7 @@ sound POWER UP
 job a machine that winds up and holds
 plays shots
 keys 24 67
-bank filt_dec pitch_env cutoff sub_noise drive envelope harmonic reverb
+bank harmonic sub_noise filt_dec pitch_env cutoff envelope drive reverb
 want tone_move 10 70 it winds up
 want bright_move 6 70 and opens
 engine swarm harmonic 0.18 shape 0.62 morph 0.72 filter ladder cutoff 3200hz resonance 0.5
@@ -520,7 +520,7 @@ sound SHRIEK
 job a tight bow on a metal rod
 plays heldhigh
 keys 60 91
-bank motion free_rate harmonic cutoff resonance drive attack reverb
+bank harmonic motion attack free_rate cutoff resonance drive reverb
 want bright_early 1500 12000 all of it high
 want off_harmonic 0.2 1.1 metal
 engine modal harmonic 0.72 shape 0.75 morph 0.85 filter band cutoff 3000hz resonance 0.6 key_track 0.8
@@ -534,7 +534,7 @@ sound LASER RISE
 job hiss and wobble climbing together, faster than the hand
 plays build
 keys 36 84
-bank filt_dec motion speed cutoff resonance envelope attack reverb
+bank envelope motion attack release cutoff resonance speed reverb
 want bright_move 18 90 it climbs far
 want attack_ms 100 3500 it swells
 want bright_end 3000 20000 it ends on top
@@ -547,7 +547,7 @@ sound SURF
 job white water that rolls in over bars
 plays build
 keys 36 84
-bank attack filt_att cutoff resonance envelope release width reverb
+bank filt_att width attack release cutoff resonance envelope reverb
 want noisy 0.05 1 water
 want attack_ms 1200 3100 slow
 want bright_move 8 90 it opens
@@ -560,7 +560,7 @@ sound LOW SWEEP
 job the lowest key and one slow filter in a big room
 plays buildlow
 keys 24 55
-bank filt_att cutoff envelope resonance width drive reverb release
+bank envelope width filt_att release cutoff resonance drive reverb
 want bright_move 14 90 a long sweep
 want tail_s 1 11 a big room
 morph 0.45 interval 0st width 0.12 filter ladder cutoff 120hz resonance 0.72 key_track 0.1 envelope 50%
@@ -573,7 +573,7 @@ job a loop so fast that its beats become a tone and go on rising
 clicks
 plays build
 keys 36 84
-bank filt_att pitch_env width shape drive pitch resonance reverb
+bank shape sub_noise width pitch filt_att resonance drive reverb
 want bright_move 4 90 it brightens as it spins
 want level_move 4 90 beats at first
 want bright_end 300 9000 it ends as a tone
@@ -587,7 +587,7 @@ sound BACKWARDS
 job a tail played the wrong way: it swells and stops dead
 plays build
 keys 36 72
-bank attack filt_att cutoff width envelope morph drive release
+bank morph harmonic attack filt_att cutoff envelope drive width
 want attack_ms 1800 3100 a long swell
 want tail_s 0 0.3 it stops dead
 engine wavetable harmonic 0.3 shape 0.5 morph 0.35 interval 7st width 0.6 filter ladder cutoff 420hz
@@ -599,7 +599,7 @@ sound FOIL
 job crackle that climbs as it tightens
 plays build
 keys 48 96
-bank filt_dec shape harmonic cutoff pitch_env motion attack reverb
+bank shape harmonic attack filt_dec cutoff pitch_env motion reverb
 want bright_move 8 90 it climbs
 want off_harmonic 0.3 1.1 paper and metal
 engine particle harmonic 0.45 shape 0.92 morph 0.82 filter k35high cutoff 2500hz resonance 0.35
@@ -614,7 +614,7 @@ sound FM DICE
 job two operators and one held key; colour and filter are thrown on every sixteenth
 plays heldlow
 keys 29 67
-bank motion speed shape cutoff resonance morph delay drive
+bank shape morph speed motion cutoff resonance drive delay
 want bright_move 6 60 far apart
 want step_hz 8 11 a new throw every sixteenth
 engine fm harmonic 0 shape 0.52 morph 0.5 filter band cutoff 600hz resonance 0.4 key_track 0.3
@@ -626,7 +626,7 @@ sound ROBOTIC
 job a folded sine in heavy drive; the strength of the key decides its timbre
 plays sixteens
 keys 36 72
-bank shape morph vel_shape cutoff drive decay delay reverb
+bank shape harmonic morph decay cutoff vel_shape delay reverb
 want strength_tone 4 60 strength is timbre
 want low_db -60 -8 its tail lives on top
 engine fold harmonic 0.42 shape 0.15 morph 0.35 filter k35high cutoff 480hz resonance 0.5 key_track 0.4
@@ -638,7 +638,7 @@ sound FM CHOP
 job one long metal tone cut into sixteenths while the filter opens across it
 plays held
 keys 36 67
-bank speed morph filt_att cutoff shape resonance drive delay
+bank morph shape filt_att speed cutoff resonance drive delay
 want level_hz 6 20 cut by the clock
 want level_move 6 100 cut deep
 want ring_move 8 70 swept across
@@ -651,7 +651,7 @@ sound GATE GROWL
 job a growl whose gate and throat are thrown together, twice as fast
 plays heldlow
 keys 24 60
-bank motion speed shape morph cutoff drive delay octave
+bank shape morph speed motion cutoff octave drive delay
 want level_move 5 90 uneven gate
 want bright_move 5 70 uneven throat
 engine fm harmonic 0.375 shape 0.45 morph 0.2 filter ladder cutoff 1300hz resonance 0.45
@@ -663,7 +663,7 @@ sound HIGH WIRE
 job a metal tone pressed through a high-pass that rings, short and dry
 plays sixteens
 keys 40 76
-bank cutoff resonance drive shape width morph delay glide
+bank shape morph glide decay cutoff resonance width delay
 want low_db -60 -10 no lows
 want drop_ms 60 3000 staccato
 engine fm harmonic 0.05 shape 0.62 morph 0.56 filter k35high cutoff 700hz resonance 0.86 key_track 0.3
@@ -675,7 +675,7 @@ sound GNARL
 job feedback inside the operators: a bass with splinters
 plays roll
 keys 24 55
-bank morph shape cutoff filt_dec resonance drive envelope hit_shape
+bank morph harmonic filt_dec envelope cutoff resonance drive shape
 want ground_db -14 0 the note stays under it
 want off_harmonic 0 1 splinters
 engine fm harmonic 0.227 shape 0.34 morph 0.99 filter ladder cutoff 520hz resonance 0.25 key_track 0.5
@@ -687,7 +687,7 @@ sound CHEWY
 job strength bends it from a click to a round vowel
 plays sixteens
 keys 29 67
-bank hit_shape filt_dec vel_shape resonance cutoff harmonic drive decay
+bank hit_shape harmonic filt_dec decay cutoff resonance drive vel_shape
 want strength_tone 4 60 click or round
 want bright_move 6 70 it chews
 engine fm harmonic 0.102 shape 0.02 morph 0.4 filter comb cutoff 261.6hz resonance 0.72 key_track 1
@@ -699,7 +699,7 @@ sound FM GRID
 job a short metal pluck whose filter shuts before the note is gone
 plays sixteens
 keys 36 72
-bank filt_dec decay shape cutoff harmonic drive delay release
+bank shape harmonic filt_dec decay cutoff morph drive delay
 want drop_ms 80 900 a pluck
 want bright_move 6 70 the filter shuts first
 engine fm harmonic 0 shape 0.5 morph 0.72 filter ladder cutoff 190hz resonance 0.05 envelope 50%
@@ -713,7 +713,7 @@ sound GLASS BELL
 job a high partial struck for a moment over a pure tone
 plays bells
 keys 55 96
-bank hit_shape decay harmonic shape vel_shape release delay reverb
+bank shape harmonic release decay hit_shape vel_shape delay reverb
 want off_harmonic 0.005 1 a bell is not a string
 want drop_ms 400 3000 it rings
 want attack_ms 0 60 it is struck
@@ -726,7 +726,7 @@ sound SOFT BELL
 job metal only in the first instant, then a plain sine
 plays bells
 keys 48 91
-bank hit_shape filt_dec pitch_env decay vel_shape release delay reverb
+bank shape pitch_env release decay filt_dec vel_shape delay reverb
 want bright_move 3 60 bright, then plain
 want off_harmonic 0 0.15 the body is in tune
 engine fm harmonic 0.742 shape 0 morph 0.5 filter ladder cutoff 9000hz hit_shape 0.42 filt_dec 45ms
@@ -738,7 +738,7 @@ sound DONK
 job the bell in the cellar: a hollow knock with a note in it
 plays roll
 keys 24 60
-bank hit_shape filt_dec pitch_env decay harmonic drive cutoff vel_shape
+bank shape harmonic hit_shape decay filt_dec vel_shape drive pitch_env
 want bright_move 8 80 knock, then note
 want ground_db -8 0 the note carries
 engine fm harmonic 0.641 shape 0 morph 0.5 filter ladder cutoff 4000hz hit_shape 0.68 filt_dec 85ms
@@ -749,7 +749,7 @@ sound ODD MALLET
 job a low pure bar under a short cloud of partials that fit nothing
 plays mallets
 keys 48 84
-bank hit_shape sub_noise decay filt_dec harmonic vel_shape width reverb
+bank harmonic sub_noise filt_dec decay cutoff vel_shape width reverb
 want off_harmonic 0 1.1 the cloud is off
 want drop_ms 150 2500 a bar
 want ground_db -5 0 a low pure bar
@@ -764,7 +764,7 @@ sound WOOD BAR
 job the same bar in wood: softer at the front, dark on top
 plays mallets
 keys 43 79
-bank cutoff filt_dec decay hit_puff harmonic attack vel_shape reverb
+bank harmonic vel_shape attack decay cutoff filt_dec drive reverb
 want bright_early 80 900 dark
 want drop_ms 80 700 dry
 engine fm harmonic 0.609 shape 0.06 morph 0.5 filter k35low cutoff 420hz key_track 1 resonance 0.3
@@ -777,7 +777,7 @@ sound TIN TINE
 job a scratched start that belongs to the note
 plays bells
 keys 48 91
-bank hit_shape filt_dec morph decay harmonic drive release reverb
+bank shape harmonic release decay filt_dec morph drive reverb
 want bright_start 1500 12000 scratched
 want bright_move 8 80 then clean
 engine fm harmonic 0.852 shape 0 morph 0.16 filter ladder cutoff 12000hz hit_shape 0.85 filt_dec 34ms
@@ -790,7 +790,7 @@ sound GLASS DICE
 job one held key plays a row of glass, no two pieces alike
 plays held
 keys 48 84
-bank motion speed shape cutoff harmonic resonance delay reverb
+bank shape harmonic speed motion cutoff resonance delay reverb
 want bright_move 6 60 none alike
 want off_harmonic 0.1 1.1 glass
 want step_hz 8 11 a piece every sixteenth
@@ -803,7 +803,7 @@ sound MAGIC BEAM
 job a bar of no known metal, struck and left to shimmer
 plays mallets
 keys 48 84
-bank harmonic decay shape release cutoff motion delay reverb
+bank shape harmonic release decay cutoff motion delay reverb
 want off_harmonic 0.2 1.1 bent partials
 want tail_s 1 11 it shimmers on
 engine modal harmonic 0.62 shape 0.35 morph 0.8 filter k35high cutoff 180hz resonance 0.2 key_track 0.6
@@ -817,7 +817,7 @@ sound WOOD PIPE
 job a click in a tuned tube, hollow and dry
 plays mallets
 keys 43 84
-bank resonance decay filt_dec release drive vel_drive length reverb
+bank vel_drive length release decay filt_dec resonance drive reverb
 want off_harmonic 0 0.4 the tube is in tune
 want attack_ms 0 25 a click
 engine waves filter comb cutoff 261.6hz resonance 0.96 key_track 1
@@ -828,7 +828,7 @@ sound PLECTRUM
 job plucked by a hand: brighter when harder, the top dies first
 plays mallets
 keys 36 79
-bank decay resonance filt_dec vel_drive width release delay reverb
+bank delay width filt_att decay filt_dec resonance vel_drive reverb
 want off_harmonic 0 0.4 in tune
 want strength_tone 1.5 60 brighter when harder
 engine waves filter comb cutoff 261.6hz resonance 0.985 key_track 1
@@ -842,7 +842,7 @@ sound SLOW BOW
 job hair on a string: noise that sticks and slips in a tuned tube
 plays bowed
 keys 36 72
-bank attack resonance motion free_rate cutoff vel_shape width reverb
+bank vel_shape width attack motion cutoff resonance free_rate reverb
 want attack_ms 120 3000 the bow bites slowly
 want off_harmonic 0 0.4 the string is in tune
 engine noise harmonic 0.5 shape 1 morph 0.05 filter comb cutoff 261.6hz resonance 1 key_track 1
@@ -854,7 +854,7 @@ sound HELL HORN
 job the same string shouted through a drive until it is brass
 plays bowed
 keys 31 67
-bank attack hit_shape drive resonance sub_noise motion delay reverb
+bank harmonic sub_noise attack motion hit_shape envelope delay reverb
 want attack_ms 200 2500 it swells
 want level_move 0 14 it holds
 want bright_move 4 60 it opens into brass
@@ -869,7 +869,7 @@ sound PAN PIPE
 job breath over a stopped tube
 plays blown
 keys 48 84
-bank attack sub_noise resonance hit_puff motion glide delay reverb
+bank shape sub_noise attack motion glide envelope delay reverb
 want attack_ms 30 500 blown, not struck
 want ground_db -10 0 the tube speaks
 engine fm harmonic 0.641 shape 0.05 morph 0.5 filter comb cutoff 261.6hz resonance 0.8 key_track 1
@@ -883,7 +883,7 @@ sound WOOD FLUTE
 job the breath comes first, the tone follows
 plays blown
 keys 55 88
-bank attack hit_puff motion sub_noise glide shape delay reverb
+bank shape sub_noise attack motion glide delay drive reverb
 want attack_ms 40 700 the tone is late
 want ground_db -6 0 nearly a sine
 engine fm harmonic 0.469 shape 0.02 morph 0.5 filter ladder cutoff 3800hz key_track 0.7
@@ -896,7 +896,7 @@ sound BLACK PIPE
 job a stopped reed with only odd partials, swelling out of nothing
 plays blown
 keys 43 79
-bank attack cutoff motion shape glide vel_shape hit_puff reverb
+bank shape motion attack glide cutoff envelope vel_shape reverb
 want attack_ms 60 900 out of nothing
 want bright_early 200 1500 covered
 shape 0.5 morph 1 filter k35low cutoff 900hz key_track 0.8 resonance 0.15 envelope 10% filt_att 180ms
@@ -910,7 +910,7 @@ sound SAND REED
 job four steady partials and a restless breath over them
 plays blown
 keys 48 79
-bank motion attack glide sub_noise shape cutoff drive reverb
+bank shape sub_noise attack motion cutoff glide drive reverb
 want attack_ms 60 1200 it leans in
 want bright_early 200 1800 warm
 want ground_db -8 0 four steady partials
@@ -925,7 +925,7 @@ sound DRONE TUBE
 job a long tube with a mouth at one end
 plays drones
 keys 24 48
-bank motion speed cutoff resonance shape glide drive reverb
+bank morph shape glide motion cutoff speed drive reverb
 want low_db -9 0 deep
 want bright_hz 0.4 6 the mouth moves
 want bright_move 3 50 the mouth moves far
@@ -938,7 +938,7 @@ sound CREAKY
 job a wheel that catches on its string
 plays bowed
 keys 24 60
-bank motion free_rate harmonic shape resonance cutoff drive reverb
+bank shape harmonic free_rate motion cutoff resonance drive reverb
 want level_move 4 90 it catches
 want off_harmonic 0.05 1.1 wood, not music
 engine string harmonic 0.66 shape 0.3 morph 0.5 filter band cutoff 700hz resonance 0.6 key_track 0.6
@@ -950,7 +950,7 @@ sound DREAD
 job a floor of stretched strings with a step missing in it
 plays drones
 keys 24 55
-bank interval attack cutoff motion resonance width release reverb
+bank interval motion attack release cutoff resonance width reverb
 want attack_ms 500 3000 it creeps in
 want tail_s 1 11 it stays
 engine string harmonic 0.52 shape 0.25 morph 0.9 interval 6st filter ladder cutoff 900hz resonance 0.3
@@ -964,7 +964,7 @@ sound MONK
 job an old throat that slides from vowel to vowel
 plays wide
 keys 40 72
-bank morph shape motion speed glide drive delay reverb
+bank morph shape glide motion speed delay drive reverb
 want bright_move 3 50 the vowel moves
 want tail_s 0.3 10 dotted echo
 engine speech harmonic 0 shape 0.35 morph 0.4 filter ladder cutoff 6000hz motion 60% speed 1/1 to_filter off
@@ -976,7 +976,7 @@ sound YELPING
 job the same throat jumping an octave in rhythm
 plays held
 keys 36 67
-bank speed motion morph shape glide drive delay cutoff
+bank morph shape glide motion cutoff speed drive delay
 want tone_move 5 40 it yelps
 want level_move 0 25 it keeps singing
 engine speech harmonic 0 shape 0.55 morph 0.75 filter ladder cutoff 5000hz motion 50% speed 1/4 square on
@@ -988,7 +988,7 @@ sound ROBO MONK
 job a voice made by a small computer
 plays wide
 keys 36 67
-bank morph motion speed interval shape drive glide delay
+bank morph shape glide motion speed interval drive delay
 want bright_move 3 60 it speaks
 want off_harmonic 0 1.1 rough
 engine speech harmonic 0.167 shape 0.5 morph 0.5 filter k35high cutoff 260hz resonance 0.3 motion 80% speed 1/4
@@ -1000,7 +1000,7 @@ sound SPOKEN
 job one word read from start to end by a machine, once for every press
 plays shots
 keys 36 67
-bank speed morph harmonic shape drive decay delay pitch
+bank morph harmonic speed decay shape pitch drive delay
 want bright_move 6 70 it runs through the word
 want tail_s 0 6 one word
 engine speech harmonic 0.62 shape 0.5 morph 0.5 filter k35high cutoff 180hz resonance 0.2 motion 100% speed 1/1 saw_up on to_filter off
@@ -1013,7 +1013,7 @@ sound SAW ROLL
 job a saw that never changes its start, shut by one quick curve before the next note
 plays roll
 keys 24 55
-bank filt_dec envelope cutoff decay drive sub_noise resonance vel_drive
+bank harmonic sub_noise filt_dec decay cutoff envelope drive vel_drive
 want bright_move 3 60 it plucks
 want tail_s 0 0.25 gone before the next note
 want low_db -7 0 a bass
@@ -1025,7 +1025,7 @@ sound PHASE ROLL
 job every cycle is a tiny kick: ripples that slow into a low wave
 plays roll
 keys 24 55
-bank shape morph harmonic filt_dec sub_noise cutoff drive resonance
+bank shape harmonic filt_dec sub_noise cutoff resonance drive morph
 want low_db -8 0 a bass
 want bright_move 3 60 it plucks
 want tail_s 0 0.25 clean ends
@@ -1038,7 +1038,7 @@ sound FIRST STEP
 job played softly it has no ground, so it fits on the tail of the kick; played hard it stands on it
 plays roll
 keys 24 55
-bank vel_shape shape filt_dec cutoff morph drive decay envelope
+bank shape harmonic decay envelope cutoff vel_shape drive morph
 want strength_tone 6 60 ground comes with strength
 want tail_s 0 0.25 clean ends
 want soft_ground_db -80 -9 no ground when soft
@@ -1051,7 +1051,7 @@ sound SLOW PUMP
 job a held bass that breathes in after every beat
 plays beats
 keys 24 55
-bank motion speed cutoff shape drive resonance width sub_noise
+bank shape harmonic speed motion cutoff sub_noise drive width
 want level_hz 1 5 once a beat
 want level_move 6 90 deep breaths
 morph 0.45 sub_noise 45sub filter k35low cutoff 420hz resonance 0.15 motion 75% speed 1/4 saw_up on to_level on
@@ -1062,7 +1062,7 @@ sound WHOMPER
 job the filter opens after the note has begun
 plays beats
 keys 24 55
-bank filt_att envelope cutoff filt_dec glide sub_noise drive release
+bank sub_noise glide filt_att filt_dec cutoff envelope drive release
 want bright_move 6 60 it opens late
 want low_db -6 0 thick
 shape 0.35 morph 0.45 sub_noise 55sub filter ladder cutoff 95hz resonance 0.1 key_track 0.6 envelope 36%
@@ -1074,7 +1074,7 @@ sound SQUARE HOP
 job a square with a little saw in it, made for octaves
 plays hop
 keys 24 60
-bank morph filt_dec cutoff envelope drive sub_noise shape resonance
+bank morph shape filt_dec envelope cutoff resonance drive sub_noise
 want bright_move 3 60 it plucks
 want tail_s 0 0.25 clean ends
 shape 0.44 morph 0.95 filter diode cutoff 420hz resonance 0.05 key_track 0.5 envelope 36% filt_dec 140ms filt_sus 0.3
@@ -1085,7 +1085,7 @@ sound REESE DIVE
 job two saws that beat; hold the key and they sink until the beat is all that is left
 plays held
 keys 24 60
-bank filt_att pitch_env interval width cutoff drive resonance morph
+bank morph interval filt_att pitch_env cutoff resonance drive width
 want tone_move 12 80 it sinks
 want attack_ms 0 2500 it is there at once
 morph 0.45 interval 0st width 0.5 filter ladder cutoff 1500hz resonance 0.25 pitch_env -34st filt_att 4s filt_dec 9s
@@ -1096,7 +1096,7 @@ sound GROWLER
 job one basic wave and one from the overtone row, chewing in time
 plays heldlow
 keys 24 55
-bank motion speed harmonic shape drive cutoff resonance sub_noise
+bank shape harmonic speed motion cutoff resonance drive sub_noise
 want bright_move 6 70 it chews
 want bright_hz 1 14 in time
 want ground_db -12 0 the note stays
@@ -1108,7 +1108,7 @@ sound CLIMBER
 job a sine and one of its own overtones, which is raised into the drive
 plays heldlow
 keys 24 55
-bank filt_att hit_shape morph cutoff drive attack reverb filt_dec
+bank morph shape filt_att filt_dec cutoff hit_shape drive reverb
 want bright_move 6 70 it climbs its overtones
 want level_move 0 16 it holds
 want ground_db -9 0 the sine stays
@@ -1121,7 +1121,7 @@ sound WARP TABLE
 job a wave that walks through its own table once a bar
 plays heldlow
 keys 24 60
-bank motion speed harmonic shape morph cutoff drive resonance
+bank shape harmonic speed motion cutoff resonance drive morph
 want bright_move 5 70 it walks
 want bright_hz 0.4 8 once a bar or so
 engine wavetable harmonic 0.86 shape 0.4 morph 0.5 filter ladder cutoff 2200hz resonance 0.4 motion 100% speed 1/1
@@ -1132,7 +1132,7 @@ sound LOW PULSE
 job hold a key and the floor pulses in eighths
 plays drones
 keys 24 55
-bank speed motion cutoff resonance sub_noise drive release reverb
+bank sub_noise motion speed release cutoff resonance drive reverb
 want level_hz 1.5 12 pulses
 want bright_move 5 70 each pulse shuts
 shape 0.42 morph 0.6 sub_noise 35sub filter ladder cutoff 260hz resonance 0.3 motion 65% speed 1/8 saw_down on
@@ -1143,7 +1143,7 @@ sound DUB SLIDE
 job a soft thumb on a round string, sliding only when keys are tied
 plays dub
 keys 24 55
-bank glide attack cutoff filt_att decay drive width sub_noise
+bank harmonic sub_noise filt_att decay cutoff glide drive width
 want attack_ms 8 120 a thumb, not a click
 want low_db -4 0 round
 morph 0.4 filter ladder cutoff 170hz resonance 0.05 key_track 0.5 envelope 18% filt_att 35ms filt_dec 500ms filt_sus 0.3
@@ -1157,7 +1157,7 @@ sound GOA SWEEP
 job a wide saw through a ringing high-pass on a slow tide
 plays sixteens
 keys 40 76
-bank cutoff motion resonance speed width glide drive delay
+bank motion width glide speed cutoff resonance drive delay
 want low_db -60 -9 no lows
 want bright_move 4 60 the tide
 morph 0.45 interval 0st width 0.24 filter k35high cutoff 1100hz resonance 0.5 key_track 0.3 motion 28% speed 2_bars
@@ -1169,7 +1169,7 @@ sound SUPER STAB
 job many saws struck once, the front clear of the crowd
 plays chords
 keys 43 76
-bank width decay cutoff envelope release interval delay reverb
+bank interval width release decay cutoff envelope delay reverb
 want drop_ms 80 2500 a stab
 want attack_ms 0 25 clear
 morph 0.45 interval 0st width 0.6 filter k35low cutoff 1100hz key_track 0.5 envelope 40% filt_dec 160ms filt_sus 0.05
@@ -1180,7 +1180,7 @@ sound LOOSE ARP
 job notes in strict time under a bubble that is not
 plays sixteens
 keys 43 79
-bank free_rate motion cutoff resonance morph drive delay reverb
+bank morph delay free_rate motion cutoff resonance drive reverb
 want bright_move 4 60 the bubble
 want low_db -60 -6 thin
 morph 0.45 filter k35high cutoff 900hz resonance 0.48 key_track 0.4 motion 38% free_rate 5.7hz any_start on to_shape off
@@ -1191,7 +1191,7 @@ sound SAW GRID
 job a row of eighths with a fixed comb in its colour
 plays sixteens
 keys 29 67
-bank filt_dec resonance cutoff width decay drive envelope delay
+bank morph harmonic length decay cutoff envelope width delay
 want drop_ms 50 900 a grid
 want bright_move 2 95 the wave closes
 morph 0.45 interval 0st width 0.18 filter comb cutoff 620hz resonance 0.8 key_track 0 octave -1oct bite 0.3
@@ -1203,7 +1203,7 @@ sound BLOOM STAB
 job a dry hit whose room opens while it dies
 plays shots
 keys 36 72
-bank reverb decay cutoff envelope drive release width filt_dec
+bank harmonic width filt_dec decay cutoff envelope drive reverb
 want tail_s 1.5 11.5 the bloom
 want drop_ms 60 1500 the hit is short
 morph 0.4 shape 0.12 width 0.16 filter k35high cutoff 260hz resonance 0.2 envelope 18% filt_dec 200ms filt_sus 0
@@ -1214,7 +1214,7 @@ sound WASH STAB
 job a minor chord on one key, thin and sharp, with its own mist behind it
 plays chordkey
 keys 41 72
-bank decay cutoff harmonic shape sub_noise width release reverb
+bank shape harmonic release decay cutoff sub_noise width reverb
 want attack_ms 0 40 sharp
 want low_db -60 -8 no lows
 want tail_s 0.6 11 mist
@@ -1226,7 +1226,7 @@ sound SINE TUNE
 job a plain tone for a phrase that does not need more
 plays line
 keys 48 84
-bank attack glide shape decay vel_shape release delay reverb
+bank shape glide release decay cutoff vel_shape delay reverb
 want ground_db -4 0 a sine
 want off_harmonic 0 0.05 pure
 engine fm harmonic 0.469 shape 0 morph 0.5 filter k35high cutoff 160hz resonance 0 attack 8ms decay 900ms sustain 0.6
@@ -1237,7 +1237,7 @@ sound WHEEL SAW
 job one steady saw and one the hand pulls away from it, into the drive
 plays wide
 keys 36 72
-bank width cutoff interval drive decay resonance morph reverb
+bank morph interval width decay cutoff resonance drive reverb
 want level_move 1 40 it beats
 want tail_s 0.8 11 a large room
 morph 0.45 interval 0st width 0.3 filter ladder cutoff 2600hz resonance 0.1 key_track 0.3 decay 700ms sustain 0.6
@@ -1248,7 +1248,7 @@ sound LOOSE WOB
 job a wobble that starts somewhere else on every key
 plays wide
 keys 41 76
-bank free_rate motion cutoff resonance width glide delay reverb
+bank motion width glide free_rate cutoff resonance delay reverb
 want bright_hz 0.8 9 wobble
 want bright_move 6 70 deep
 shape 0.4 morph 0.5 interval 0st width 0.7 filter ob24 cutoff 700hz resonance 0.5 motion 70% free_rate 2.9hz any_start on
@@ -1259,7 +1259,7 @@ sound BENT CHORD
 job a chord that slides into the next one
 plays chordkey
 keys 36 67
-bank glide harmonic shape morph cutoff width attack reverb
+bank shape harmonic attack glide cutoff morph width reverb
 want level_move 0 16 it holds
 want attack_ms 10 700 soft
 engine chord harmonic 0.24 shape 0.35 morph 0.52 filter ladder cutoff 1700hz key_track 0.4 glide 0.88 tied_glide on width 0.3
@@ -1270,7 +1270,7 @@ sound BRASS TIDE
 job one bar of saws swelling into brass, drowned in its hall
 plays bowed
 keys 29 67
-bank filt_att envelope drive width cutoff resonance release reverb
+bank envelope width filt_att release cutoff resonance drive reverb
 want attack_ms 60 1800 it swells
 want bright_move 8 70 the peak comes with the swell
 want tail_s 1.2 11.5 the hall
@@ -1284,7 +1284,7 @@ sound PULSE VEIL
 job many pulses, each narrowing on its own, with soft overtones
 plays pads
 keys 40 76
-bank motion attack width cutoff filt_att release interval reverb
+bank interval harmonic attack release cutoff motion width reverb
 want attack_ms 600 3100 slow
 want tail_s 1.2 11.5 slow to go
 shape 0.32 morph 0.9 interval 0st width 0.85 filter ladder cutoff 800hz key_track 0.6 resonance 0.1 envelope 20% filt_att 2.4s
@@ -1296,7 +1296,7 @@ sound TWINKLE
 job overtones climb the row while small lights go on between them
 plays pads
 keys 43 79
-bank motion late speed shape harmonic attack release reverb
+bank shape harmonic attack release motion late speed reverb
 want attack_ms 500 3100 slow
 want bright_hz 0.4 20 lights
 want bright_move 4 60 they climb
@@ -1308,7 +1308,7 @@ sound VOICINGS
 job one key, a chord that keeps turning itself over
 plays chordkey
 keys 36 72
-bank harmonic shape motion free_rate cutoff attack release reverb
+bank shape harmonic attack release cutoff motion free_rate reverb
 want attack_ms 150 2500 soft
 want bright_move 2 60 it turns
 engine chord harmonic 0.36 shape 0.5 morph 0.4 filter ladder cutoff 3200hz key_track 0.3 motion 75% free_rate 0.19hz to_filter off
@@ -1319,7 +1319,7 @@ sound PALETTE
 job three related colours on a line and a slow hand between them
 plays pads
 keys 40 79
-bank morph motion shape free_rate cutoff attack release reverb
+bank morph harmonic attack motion cutoff shape free_rate reverb
 want attack_ms 700 3100 slow
 want tail_s 1.5 11.5 it leaves slowly
 engine wavetable harmonic 0.14 shape 0.35 morph 0.45 filter ladder cutoff 4200hz key_track 0.3 motion 70% free_rate 0.11hz any_start on
@@ -1330,7 +1330,7 @@ sound UNDERTOW
 job a low key under metal weather
 plays drones
 keys 24 60
-bank shape harmonic motion cutoff attack morph release reverb
+bank shape harmonic attack release cutoff motion morph reverb
 want attack_ms 300 3100 slow
 want low_db -14 0 deep
 want tail_s 1.5 11.5 it stays
@@ -1342,7 +1342,7 @@ sound THROAT PAD
 job a dark throat below, thin light above, both ringing as they sink
 plays pads
 keys 36 72
-bank sinks morph motion interval cutoff attack release reverb
+bank shape morph attack release cutoff motion interval reverb
 want attack_ms 700 3100 slow
 want tail_s 1.5 11.5 long
 engine formant harmonic 0.62 shape 0.4 morph 0.62 interval 24st filter ladder cutoff 2600hz resonance 0.35 motion 60% free_rate 0.17hz
@@ -1353,7 +1353,7 @@ sound COMB WIND
 job hiss whose teeth move, a phaser with nothing in it
 plays drones
 keys 36 84
-bank cutoff motion free_rate resonance harmonic attack width reverb
+bank shape harmonic attack motion cutoff width free_rate reverb
 want noisy 0.01 1 wind
 want bright_move 2 60 the teeth move
 want attack_ms 300 3100 slow
@@ -1367,7 +1367,7 @@ sound SHORT KICK
 job one sine that falls to its note and stops; the sub takes over from there
 plays kicks
 keys 24 48
-bank pitch_env filt_dec decay hit_puff drive pitch hit_shape length
+bank pitch_env sub_noise filt_att decay filt_dec pitch drive length
 want tone_start 90 4000 it falls
 want tone_200ms 30 90 to a low note
 want drop_ms 60 420 short
@@ -1378,7 +1378,7 @@ sound RING KICK
 job no oscillator at all: a filter that whistles and falls
 plays kicks
 keys 24 60
-bank filt_dec envelope cutoff resonance drive decay sub_noise reverb
+bank filt_dec envelope length decay cutoff resonance drive reverb
 want tone_200ms 30 130 it lands low
 want tone_move 6 90 it falls
 engine noise harmonic 0 shape 0.5 morph 0 filter ladder cutoff 52hz resonance 1 key_track 0 envelope 54% filt_dec 120ms filt_sus 0
@@ -1389,7 +1389,7 @@ sound BALL KICK
 job a hard bounce first, the round body a moment later
 plays kicks
 keys 24 48
-bank hit_shape hit_puff pitch_env filt_dec attack decay drive harmonic
+bank pitch_env harmonic attack decay filt_att length drive filt_dec
 want tone_200ms 30 100 a low body
 want bright_start 300 9000 a bounce
 engine fm harmonic 0.812 shape 0 morph 0.5 filter k35low cutoff 6000hz key_track 0 pitch_env 24st filt_dec 38ms filt_sus 0 hit_shape 0.75
@@ -1401,7 +1401,7 @@ sound BODY SNARE
 job a falling sine for the body, noise for the attack, each in its own place
 plays hits
 keys 48 67
-bank hit_puff filt_dec sub_noise decay pitch_env drive cutoff reverb
+bank shape sub_noise length decay cutoff filt_dec pitch_env reverb
 want noisy 0.005 1 wires
 want drop_ms 50 500 tight
 engine fm harmonic 0.609 shape 0.05 morph 0.5 filter k35high cutoff 120hz resonance 0.2 key_track 0 pitch_env 9st filt_dec 80ms filt_sus 0.1
@@ -1412,7 +1412,7 @@ sound BENT TABLA
 job skin struck hard, bent down and let go again
 plays hits
 keys 43 74
-bank pitch_env filt_dec decay harmonic shape vel_shape drive reverb
+bank shape harmonic decay pitch_env filt_dec vel_shape drive reverb
 want tone_move 2 50 the bend
 want drop_ms 60 1200 a drum
 want ring_hz 200 1200 a drum, not a bell
@@ -1425,7 +1425,7 @@ sound WOOD DRUM
 job a dry fundamental and one overtone that rings for a moment
 plays hits
 keys 43 79
-bank resonance filt_dec cutoff decay pitch_env drive shape reverb
+bank shape pitch_env length decay cutoff filt_dec drive reverb
 want drop_ms 30 500 dry
 want attack_ms 0 25 struck
 want ground_db -12 0 the fundamental is there
@@ -1439,7 +1439,7 @@ sound PING TOM
 job hiss in a ringing filter, tuned by the keys
 plays hits
 keys 36 84
-bank decay resonance cutoff filt_dec envelope drive delay vel_drive
+bank envelope vel_drive filt_dec decay cutoff resonance drive delay
 want off_harmonic 0 0.7 the key sets the ping
 want drop_ms 50 900 a drum
 engine noise harmonic 0.7 shape 0.8 morph 0 filter ladder cutoff 261.6hz resonance 0.93 key_track 1 envelope 8% filt_dec 40ms filt_sus 0
@@ -1450,7 +1450,7 @@ sound NOISE HAT
 job hiss and nothing else, on the offbeat
 plays hats
 keys 48 84
-bank decay cutoff resonance envelope release drive width attack
+bank length width attack decay cutoff envelope drive release
 want bright_early 5000 18000 all top
 want drop_ms 20 400 short
 engine noise harmonic 1 shape 1 morph 0 filter k35high cutoff 6500hz resonance 0.35 key_track 0.2 envelope 8% filt_dec 40ms filt_sus 0
@@ -1461,9 +1461,714 @@ sound DICE HAT
 job hold a key: metal in sixteenths, no two alike
 plays heldhigh
 keys 48 84
-bank motion speed harmonic shape cutoff resonance drive delay
+bank shape motion speed envelope cutoff resonance drive delay
 want bright_early 3000 18000 all top
 want level_move 3 90 a row
 engine hat harmonic 0.5 shape 0.6 morph 0.3 filter k35high cutoff 2000hz resonance 0.35 motion 60% speed 1/16 random on to_level on
 decay 5s release 40ms velocity 0.4 drive 1 delay 0.12 dly_time 1/16.
 level 1.1db
+
+family GOA2
+sound GOA BASS
+job a floor that never stops and a thin saw that plucks on top of it
+plays roll
+keys 24 55
+bank harmonic sub_noise filt_dec envelope cutoff resonance drive width
+want low_db -7 0 the floor carries
+want bright_move 2 60 the saw plucks
+want tail_s 0 0.3 clean for the kick
+morph 0.45 sub_noise 32sub width 0.12 filter ladder cutoff 180hz resonance 0.06 key_track 0.8 envelope 46%
+filt_dec 90ms filt_sus 0.08 decay 420ms sustain 0.78 release 24ms velocity 0.5 vel_drive +15% drive 0.75 glide 0.5
+level 2.1db
+
+sound GOA PLUCK
+job a saw struck short through a high filter that sings, made for sixteenths
+plays sixteens
+keys 45 81
+bank harmonic width delay decay cutoff envelope drive reverb
+want drop_ms 60 1500 a pluck
+want low_db -60 -8 no lows
+morph 0.45 interval 0st width 0.22 filter k35high cutoff 520hz resonance 0.44 key_track 0.4 envelope 24% filt_dec 120ms
+filt_sus 0 decay 260ms sustain 0.12 release 90ms velocity 0.45 vel_drive +5% drive 1 delay 0.18 dly_time 1/8.
+reverb 0.14
+level 4.2db
+
+sound ANTHEM
+job a wall of saws for the long break, opening while it is held
+plays pads
+keys 43 79
+bank filt_att width attack release cutoff envelope delay reverb
+want attack_ms 200 2400 it rises
+want bright_move 3 60 it opens
+want tail_s 1.2 11.5 a big room
+morph 0.45 interval 0st width 0.8 filter ladder cutoff 700hz resonance 0.08 key_track 0.5 envelope 34% filt_att 2.2s filt_dec 5s filt_sus 0.8
+attack 700ms decay 5s sustain 0.95 release 1.6s velocity 0.4 drive 0.3 delay 0.2 dly_time 1/8. reverb 0.5
+level -0.0db
+
+sound ACID TIDE
+job a held chord under one ringing peak that goes out and comes back in two bars
+plays pads
+keys 40 76
+bank motion width attack release cutoff resonance speed reverb
+want bright_move 4 70 the tide
+want attack_ms 100 2400 soft
+morph 0.45 interval 0st width 0.4 filter ob24 cutoff 620hz resonance 0.68 key_track 0.4 motion 34% speed 2_bars to_shape off
+attack 420ms decay 5s sustain 0.95 release 1.2s velocity 0.4 drive 0.5 delay 0.22 dly_time 1/8. reverb 0.42
+level -9.5db
+
+family FOREST
+sound NIGHT ROLL
+job a darker roll: one square, hardly any top, and grit that comes with the strength
+plays roll
+keys 24 55
+bank shape morph decay envelope cutoff resonance drive vel_drive
+want low_db -8 0 dark
+want tail_s 0 0.3 gone before the next note
+want bright_move 2 60 it plucks
+shape 0.3 morph 0.05 filter diode cutoff 300hz resonance 0.3 key_track 0.8 envelope 40% filt_dec 75ms filt_sus 0.1
+decay 190ms sustain 0.4 release 20ms velocity 0.6 vel_drive +45% drive 0.7 sub_noise 18sub glide 0.5
+level 0.3db
+
+sound SWAMP
+job the floor first and the mud a moment after it, both inside one beat
+plays beats
+keys 24 55
+bank sub_noise glide filt_att filt_dec cutoff resonance drive envelope
+want low_db -6 0 thick
+want bright_move 4 70 the mud comes late
+shape 0.2 morph 0.5 sub_noise 50sub filter k35low cutoff 110hz resonance 0.2 key_track 0.7 envelope 44% filt_att 70ms filt_dec 260ms filt_sus 0.12
+attack 12ms decay 700ms sustain 0.6 release 80ms velocity 0.5 vel_drive +25% drive 0.8 glide 0.68 tied_glide on slide_shut 0.25 reverb 0.06
+level -2.5db
+
+family TECHNO
+sound PURE SUB
+job one sine, flat and bare, as long as the key is down
+plays dub
+keys 24 48
+bank shape pitch_env glide release vel_drive envelope drive level
+want ground_db -3 0 a sine
+want tail_s 0 0.35 it ends with the key
+engine fm harmonic 0.469 shape 0 morph 0.5 filter k35low cutoff 260hz resonance 0 key_track 0.1 attack 5ms decay 3s
+sustain 1 release 28ms velocity 0.4 vel_shape +12% drive 0.3 glide 0.66 tied_glide on
+level -5.2db
+
+sound RUMBLE
+job the room behind a kick: dark, driven, back after every beat
+plays drones
+keys 24 48
+bank shape sub_noise release motion cutoff speed drive reverb
+want low_db -6 0 under everything
+want level_hz 1 12 it ducks with the beat
+engine noise harmonic 0.12 shape 1 morph 0.9 sub_noise 62sub filter ladder cutoff 150hz resonance 0.3 key_track 0.6 motion 72% speed 1/4 saw_up on
+to_level on to_filter on to_shape off attack 12ms decay 5s sustain 1 release 240ms velocity 0.5 vel_drive +30% drive 0.9 reverb 0.4
+level -0.2db
+
+sound DUB TECH
+job a minor seventh struck off the beat and left to the echo
+plays shots
+keys 38 70
+bank delay harmonic decay envelope cutoff resonance dly_time reverb
+want drop_ms 80 1500 a short hit
+want tail_s 1 11.5 the echo plays on
+engine chord harmonic 0.4 shape 0.3 morph 0.45 filter ladder cutoff 640hz resonance 0.3 key_track 0.25 envelope 30%
+filt_dec 220ms filt_sus 0 attack 4ms decay 380ms sustain 0.1 release 140ms velocity 0.5 vel_drive +30% drive 1
+width 0.1 delay 0.62 dly_time 1/8. reverb 0.45
+level -1.6db
+
+sound IRON HUM
+job a machine hall: one low metal tone that never quite stands still
+plays drones
+keys 28 60
+bank shape harmonic attack release cutoff motion free_rate reverb
+want attack_ms 200 3100 slow
+want bright_move 1 60 never still
+want tail_s 1 11.5 a hall
+engine fm harmonic 0.52 shape 0.2 morph 0.62 filter notch cutoff 900hz resonance 0.4 key_track 0.2 motion 55% free_rate 0.13hz any_start on
+attack 900ms decay 5s sustain 1 release 1.8s velocity 0.5 vel_shape +12% width 0.25 drive 0.6 reverb 0.55
+level -7.1db
+
+family RAVE2
+sound LOW VACUUM
+job a stack of saws thrown up and down again, low in the floor
+plays beats
+keys 24 55
+bank morph sub_noise release filt_dec cutoff pitch_env drive width
+want low_db -12 0 low
+want tone_move 1 60 the throw
+morph 0.45 interval 0st width 0.55 sub_noise 35sub filter ladder cutoff 1400hz resonance 0.1 key_track 0.4 pitch_env 12st filt_att 60ms filt_dec 220ms filt_sus 0
+decay 2s sustain 0.85 release 140ms velocity 0.4 vel_drive +25% drive 0.75 glide 0.55 reverb 0.12
+level -6.9db
+
+sound VACUUM
+job the big detuned throw of the old raves: up fast, down slower
+plays wide
+keys 41 72
+bank pitch_env glide filt_att filt_dec cutoff release width reverb
+want tone_move 4 60 the throw
+want tail_s 0.6 11.5 a hall of its own
+morph 0.5 shape 0.25 interval -12st width 0.75 filter k35high cutoff 180hz resonance 0.05 key_track 0.2 pitch_env 24st filt_att 150ms filt_dec 240ms filt_sus 0
+decay 3s sustain 0.95 release 360ms velocity 0.3 vel_drive +25% drive 0.6 glide 0.58 reverb 0.42
+level -8.6db
+
+sound RAVE CHORD
+job a minor chord between the kicks: a hard front, a thin tail, no lows
+plays shots
+keys 38 69
+bank harmonic width release decay cutoff length delay reverb
+want drop_ms 30 900 gone at once
+want low_db -60 -7 no lows
+want attack_ms 0 30 sharp
+engine chord harmonic 0.3 shape 0.2 morph 0.3 interval 12st filter k35high cutoff 330hz resonance 0.05 key_track 0.1 octave 0oct
+decay 300ms sustain 0.06 release 420ms velocity 0.5 vel_morph +20% vel_drive +20% hit_puff 0.2 filt_dec 20ms filt_sus 0 drive 0.9 width 0.15 delay 0.1 dly_time 1/8. reverb 0.28
+level 0.8db
+
+sound HOLD CHORD
+job one warm minor chord that waits for the drop, and brightens when it is pressed hard
+plays chordkey
+keys 36 67
+bank shape harmonic attack release morph width drive delay
+want attack_ms 20 1200 soft
+want tail_s 0.8 11.5 it hangs
+engine chord harmonic 0.3 shape 0.1 morph 0.6 filter ladder cutoff 1100hz resonance 0.14 key_track 0.3 envelope 14%
+filt_att 180ms filt_dec 3s filt_sus 0.3 attack 90ms decay 1.5s sustain 0.6 release 900ms velocity 0.7 width 0.3
+drive 0.45 delay 0.12 dly_time 1/4 reverb 0.42
+level 3.0db
+
+family WAVE
+sound NEON BASS
+job two saws and a floor in driving eighths, every other one an octave up
+plays hop
+keys 24 60
+bank envelope sub_noise filt_dec release cutoff resonance drive width
+want bright_move 3 60 each note shuts
+want tail_s 0 0.35 clean ends
+morph 0.45 interval 0st width 0.1 sub_noise 32sub filter ladder cutoff 260hz resonance 0.16 key_track 0.6 envelope 40% filt_dec 210ms filt_sus 0.2
+decay 500ms sustain 0.7 release 40ms velocity 0.45 vel_drive +15% drive 0.45 glide 0.5
+level 2.1db
+
+sound SLAP BASS
+job a struck metal bass: the strength decides how much it snaps
+plays hop
+keys 24 60
+bank shape harmonic filt_dec decay cutoff vel_shape drive sub_noise
+want strength_tone 2 60 it snaps when hit
+want tail_s 0 0.4 tight
+engine fm harmonic 0.469 shape 0.16 morph 0.58 hit_shape 0.4 filter ladder cutoff 2200hz key_track 0.6 filt_dec 110ms filt_sus 0.05 envelope 12%
+decay 460ms sustain 0.35 release 40ms velocity 0.5 vel_shape +35% drive 0.5 sub_noise 15sub glide 0.5
+level -0.2db
+
+sound CHROME SUB
+job a clean low wave with a bright edge on its front only
+plays beats
+keys 24 52
+bank shape harmonic glide decay cutoff filt_dec sub_noise release
+want low_db -5 0 a floor
+want bright_move 2 60 the edge goes at once
+engine fold shape 0.06 harmonic 0.1 morph 0.5 hit_shape 0.35 filter ladder cutoff 700hz resonance 0.05 key_track 0.6 envelope 24% filt_dec 60ms filt_sus 0
+attack 4ms decay 1.8s sustain 0.75 release 70ms velocity 0.5 vel_shape +15% drive 0.3 glide 0.62 tied_glide on
+level 5.8db
+
+sound TWIN BASS
+job a square and a saw side by side, slowly leaning on each other
+plays beats
+keys 24 57
+bank interval glide release filt_dec cutoff envelope drive width
+want low_db -10 0 low
+want level_move 0 14 it leans
+shape 0.45 morph 0.7 interval 0st width 0.22 filter ob24 cutoff 380hz resonance 0.12 key_track 0.6 envelope 26% filt_dec 400ms filt_sus 0.35
+decay 2s sustain 0.85 release 90ms velocity 0.5 vel_drive +20% drive 0.5 glide 0.64 tied_glide on reverb 0.05
+level -4.4db
+
+sound NIGHT LEAD
+job a round square that waits before it starts to shake
+plays line
+keys 52 86
+bank shape harmonic glide motion cutoff width delay reverb
+want ground_db -9 0 round
+want tail_s 0.4 10 an echo behind it
+shape 0.3 morph 0 filter ladder cutoff 2600hz resonance 0.1 key_track 0.5 motion 3% free_rate 5.4hz late 0.35s to_pitch on to_filter off to_shape off
+attack 8ms decay 2s sustain 0.85 release 160ms velocity 0.5 vel_shape +15% glide 0.6 tied_glide on width 0.12 drive 0.35 delay 0.35 dly_time 1/8. reverb 0.35
+level 4.9db
+
+sound BRASS HIT
+job saws that open like a horn section, once, and close again
+plays chords
+keys 41 74
+bank filt_dec width filt_att decay cutoff envelope release reverb
+want attack_ms 5 260 a breath before it
+want bright_move 4 60 it opens and shuts
+morph 0.45 interval 0st width 0.17 filter ladder cutoff 420hz resonance 0.12 key_track 0.5 envelope 44% filt_att 45ms
+filt_dec 300ms filt_sus 0.22 attack 14ms decay 900ms sustain 0.4 release 180ms velocity 0.65 drive 0.5 reverb 0.3
+level 2.2db
+
+sound GLASS KEYS
+job an electric piano with a bell in the hammer, darker when it is stroked
+plays chords
+keys 43 84
+bank hit_shape width release decay filt_dec vel_shape delay reverb
+want drop_ms 400 3000 it rings
+want strength_tone 1.5 60 the hammer
+engine fm harmonic 0.742 shape 0.03 morph 0.5 hit_shape 0.34 filter ladder cutoff 6000hz key_track 0.4 filt_dec 320ms filt_sus 0.08
+decay 2.2s sustain 0.1 release 420ms velocity 0.45 vel_shape +28% width 0.25 drive 0.45 reverb 0.28
+level -2.1db
+
+sound STRING BOX
+job the thin string machine: a crowd with no bass, always a little seasick
+plays pads
+keys 48 84
+bank interval motion attack release cutoff width free_rate reverb
+want attack_ms 60 1800 soft
+want low_db -60 -5 thin
+morph 0.45 interval 12st width 0.65 filter k35high cutoff 260hz resonance 0 key_track 0.3 motion 2% free_rate 0.7hz any_start on to_pitch on to_filter off to_shape off
+attack 260ms decay 5s sustain 1 release 900ms velocity 0.5 vel_drive +30% drive 0.25 reverb 0.42
+level -7.3db
+
+sound SUNSET
+job two warm voices per key behind a filter that breathes once in four bars
+plays pads
+keys 40 76
+bank interval motion attack release cutoff width speed reverb
+want attack_ms 200 2600 slow
+want tail_s 1 11.5 long
+shape 0.2 morph 0.5 interval 0st width 0.4 filter ladder cutoff 1000hz resonance 0.1 key_track 0.5 motion 20% speed 4_bars to_shape off
+attack 800ms decay 5s sustain 1 release 1.8s velocity 0.5 drive 0.35 sub_noise 12sub reverb 0.48
+level -3.5db
+
+sound HORIZON
+job slow brass over the skyline: dark for a bar, then wide open
+plays bowed
+keys 36 72
+bank filt_att width attack release cutoff resonance envelope reverb
+want bright_move 6 70 it opens wide
+want tail_s 1 11.5 a skyline
+morph 0.45 interval 0st width 0.55 filter ladder cutoff 260hz resonance 0.16 key_track 0.5 envelope 50% filt_att 1.3s filt_dec 4s filt_sus 0.55
+attack 180ms decay 5s sustain 0.95 release 1.1s velocity 0.6 vel_drive +15% drive 0.5 reverb 0.5
+level -4.3db
+
+family LOFI
+sound UPRIGHT
+job a wooden bass plucked with a finger, its top gone almost before it is heard
+plays dub
+keys 24 55
+bank shape harmonic release decay cutoff filt_dec drive vel_drive
+want low_db -9 0 a big body
+want drop_ms 300 3000 it rings out
+want strength_tone 1 60 the finger
+engine fm harmonic 0.469 shape 0.1 morph 0.52 hit_shape 0.2 hit_puff 0.3 sub_noise 4noise filter ladder cutoff 520hz resonance 0.08 key_track 0.5 envelope 24% filt_dec 90ms filt_sus 0
+attack 7ms decay 1.3s sustain 0.08 release 120ms velocity 0.6 vel_shape +22% vel_drive +20% drive 0.45 reverb 0.08
+level -3.0db
+
+sound SOFT THUMB
+job an electric bass with the tone turned down, sliding when keys are tied
+plays dub
+keys 24 55
+bank harmonic sub_noise glide decay cutoff filt_dec drive release
+want low_db -6 0 round
+want attack_ms 5 120 a thumb
+shape 0.1 morph 0.35 filter k35low cutoff 190hz resonance 0.05 key_track 0.6 envelope 22% filt_att 12ms filt_dec 380ms filt_sus 0.2 sub_noise 25sub
+attack 11ms decay 1.6s sustain 0.5 release 80ms velocity 0.6 vel_drive +25% drive 0.5 glide 0.7 tied_glide on slide_shut 0.3
+level -0.5db
+
+sound OLD SUB
+job a worn low note from a tape: soft, a little flat, a little late
+plays beats
+keys 24 50
+bank shape motion attack release cutoff envelope drive glide
+want low_db -4 0 a floor
+want attack_ms 8 200 late
+engine fold shape 0.1 harmonic 0.05 morph 0.5 filter ladder cutoff 420hz resonance 0 key_track 0.5 motion 1.5% free_rate 0.8hz to_pitch on to_filter off to_shape off any_start on
+attack 20ms decay 3s sustain 0.85 release 130ms velocity 0.5 vel_drive +30% vel_shape +12% drive 0.6 glide 0.6
+level -2.6db
+
+sound WHISTLER
+job somebody whistling in the kitchen
+plays blown
+keys 60 91
+bank shape sub_noise attack motion cutoff glide delay reverb
+want ground_db -6 0 nearly a sine
+want attack_ms 20 500 breath first
+engine fm harmonic 0.469 shape 0 morph 0.5 filter band cutoff 261.6hz key_track 1 sub_noise 40noise motion 4%
+free_rate 5.1hz late 0.3s to_pitch on to_filter off to_shape off attack 60ms decay 3s sustain 0.9 release 140ms
+velocity 0.5 vel_shape +14% glide 0.66 tied_glide on drive 0.25 delay 0.15 dly_time 1/8 reverb 0.35 resonance 0.6
+vel_drive +25%
+level 3.7db
+
+sound MUTED HORN
+job a horn with a hat over it: nasal, close and a little tired
+plays blown
+keys 48 79
+bank morph glide attack filt_att cutoff resonance drive reverb
+want ring_share 0.15 1.3 the mute
+want attack_ms 15 500 a breath
+morph 0.45 filter band cutoff 1150hz resonance 0.5 key_track 0.3 envelope 12% filt_att 60ms filt_dec 600ms filt_sus 0.5 motion 2.5% free_rate 4.7hz late 0.4s to_pitch on to_filter off to_shape off
+attack 38ms decay 2s sustain 0.85 release 130ms velocity 0.6 vel_drive +35% drive 0.5 glide 0.58 tied_glide on reverb 0.28 delay 0.1 dly_time 1/8
+level 3.9db
+
+sound TOY FLUTE
+job a plastic pipe from a toy shop, two octaves too cheerful
+plays blown
+keys 60 91
+bank shape harmonic motion sub_noise interval delay drive reverb
+want off_harmonic 0 0.3 in tune
+want attack_ms 5 300 quick
+engine fm shape 0.04 harmonic 0.609 morph 0.5 filter ladder cutoff 3400hz key_track 0.4 hit_puff 0.3 filt_dec 60ms
+filt_sus 0 sub_noise 5noise motion 2% free_rate 6.1hz late 0.5s to_pitch on to_filter off to_shape off attack 22ms
+decay 2s sustain 0.8 release 90ms velocity 0.5 vel_shape +20% drive 0.3 delay 0.12 dly_time 1/8 reverb 0.3 octave 1oct
+hit_shape 0.1
+level 3.0db
+
+sound SAD LEAD
+job one dull saw that bends into every note and bends out of tune with the tape
+plays line
+keys 48 79
+bank motion free_rate glide decay cutoff delay drive reverb
+want tail_s 0.3 10 an echo
+want bright_early 200 3500 dull
+shape 0.2 morph 0.4 filter k35low cutoff 1100hz resonance 0.12 key_track 0.5 motion 3% free_rate 0.6hz any_start on to_pitch on to_filter off to_shape off
+attack 12ms decay 2.4s sustain 0.7 release 180ms velocity 0.6 vel_drive +20% glide 0.72 drive 0.55 delay 0.25 dly_time 1/4 reverb 0.3
+level -2.3db
+
+sound DUSTY KEYS
+job tines under a blanket, with the hammer still to be felt
+plays chords
+keys 41 79
+bank hit_shape motion release decay cutoff width drive reverb
+want drop_ms 300 3000 it rings
+want bright_early 100 2200 dull
+engine fm harmonic 0.609 shape 0.03 morph 0.5 hit_shape 0.22 filter ladder cutoff 1500hz key_track 0.4 filt_dec 160ms filt_sus 0.05 motion 18% free_rate 4.3hz to_level on to_filter off to_shape off
+decay 1.8s sustain 0.12 release 260ms velocity 0.5 vel_shape +24% vel_drive +25% width 0.2 drive 0.65 reverb 0.22
+level -5.3db
+
+sound FELT KEYS
+job a small piano with felt between hammer and string
+plays chords
+keys 40 79
+bank shape harmonic release decay cutoff sub_noise width reverb
+want drop_ms 250 3000 it rings
+want attack_ms 0 90 felt
+engine string harmonic 0.3 shape 0.2 morph 0.62 filter ladder cutoff 2200hz resonance 0 key_track 0.4 envelope 12%
+filt_dec 200ms filt_sus 0 hit_puff 0.2 attack 8ms decay 2s sustain 0.05 release 300ms velocity 0.6 vel_shape +22%
+vel_drive +15% width 0.12 drive 1 reverb 0.25
+level -1.9db
+
+sound NYLON
+job a guitar with soft strings played close to the neck
+plays mallets
+keys 40 79
+bank shape morph release decay cutoff delay drive reverb
+want drop_ms 200 3000 it rings
+want strength_tone 1 60 the nail
+engine string harmonic 0.24 shape 0.34 morph 0.7 filter ladder cutoff 3000hz resonance 0 key_track 0.4 hit_puff 0.15 filt_dec 30ms filt_sus 0.1 envelope 10%
+decay 1.7s sustain 0 release 380ms velocity 0.5 vel_shape +30% drive 0.35 delay 0.1 dly_time 1/8. reverb 0.25
+level 2.8db
+
+sound WORN TAPE
+job a chord that was recorded long ago and runs through tired rollers
+plays chordkey
+keys 36 69
+bank shape harmonic attack release cutoff motion drive reverb
+want attack_ms 30 1800 soft
+want tail_s 0.5 11.5 a room
+engine chord harmonic 0.5 shape 0.2 morph 0.7 filter ladder cutoff 1500hz resonance 0.05 key_track 0.3 motion 2.5% free_rate 0.55hz any_start on to_pitch on to_filter off to_shape off
+attack 140ms decay 4s sustain 0.85 release 800ms velocity 0.5 vel_drive +25% width 0.25 drive 0.7 sub_noise 5noise reverb 0.35
+level -3.1db
+
+sound VINYL AIR
+job crackle and dust with one faint note somewhere in it
+plays drones
+keys 36 76
+bank shape sub_noise attack release cutoff resonance envelope reverb
+want attack_ms 50 3100 it is just there
+want noisy 0.0005 1 dust
+engine noise harmonic 0.9 shape 0.45 morph 0.1 filter band cutoff 1900hz resonance 0.12 key_track 0.1 attack 500ms
+decay 5s sustain 1 release 1.2s velocity 0.4 vel_shape +12% width 0.15 drive 1 reverb 0.3 octave 1oct sub_noise 55noise
+motion 12% speed 1/32 random on to_level on to_filter off to_shape on
+level 4.3db
+
+sound LAMP LIGHT
+job a low warm pair of voices for the corner of the room
+plays pads
+keys 36 72
+bank morph sub_noise attack release cutoff motion width reverb
+want bright_late 60 1200 warm
+want attack_ms 100 2400 slow
+shape 0.15 morph 0.3 interval 0st width 0.3 filter k35low cutoff 560hz resonance 0.06 key_track 0.6 motion 10% free_rate 0.21hz any_start on to_shape off
+attack 480ms decay 5s sustain 0.95 release 1.2s velocity 0.6 vel_drive +15% sub_noise 15sub drive 0.4 reverb 0.35
+level -6.5db
+
+sound SLOW DRIFT
+job soft organ pipes that wander apart and find each other again
+plays pads
+keys 40 79
+bank shape harmonic attack release motion width free_rate reverb
+want attack_ms 200 2600 slow
+want tail_s 1 11.5 it stays
+engine harmonic harmonic 0.2 shape 0.18 morph 0.3 interval 0st width 0.35 filter ladder cutoff 2200hz key_track 0.4 motion 45% free_rate 0.14hz any_start on to_filter off
+attack 700ms decay 5s sustain 1 release 1.6s velocity 0.4 vel_shape +15% vel_drive +20% drive 0.35 reverb 0.5
+level -4.3db
+
+family AMBIENT
+sound DEEP FLOOR
+job one low note and a peak that walks slowly through its overtones
+plays drones
+keys 24 48
+bank motion width attack release cutoff resonance free_rate reverb
+want attack_ms 300 3100 slow
+want low_db -10 0 deep
+want bright_move 1 60 the peak walks
+morph 0.45 interval 0st width 0.12 sub_noise 30sub filter ob24 cutoff 380hz resonance 0.6 key_track 0 motion 50% free_rate 0.1hz any_start on to_shape off
+attack 1.4s decay 5s sustain 1 release 2.4s velocity 0.5 drive 0.35 reverb 0.5
+level 0.6db
+
+sound SUB SWELL
+job a wave under the floor that comes, stands for a moment and goes
+plays bowed
+keys 24 50
+bank shape motion attack release cutoff glide drive reverb
+want attack_ms 250 2600 it comes
+want ground_db -6 0 a deep wave
+engine fold shape 0.08 harmonic 0.1 morph 0.5 filter ladder cutoff 500hz resonance 0 key_track 0.5 motion 12% free_rate 0.3hz to_filter off any_start on
+attack 750ms decay 3s sustain 0.8 release 1.6s velocity 0.5 vel_shape +12% vel_drive +25% drive 0.35 glide 0.7 reverb 0.35
+level -1.9db
+
+sound CELLO LOW
+job a low string under a slow hand, with the hair of the bow on it
+plays bowed
+keys 28 60
+bank morph harmonic attack release cutoff resonance width reverb
+want attack_ms 60 2100 a slow hand
+want bright_move 1 60 the bow moves
+morph 0.45 sub_noise 6noise filter ladder cutoff 900hz resonance 0.3 key_track 0.5 envelope 10% filt_att 200ms
+filt_dec 2s filt_sus 0.6 motion 10% free_rate 5.2hz late 0.5s to_shape off attack 150ms decay 4s sustain 0.9
+release 420ms velocity 0.6 vel_drive +30% width 0.08 drive 0.8 glide 0.58 tied_glide on reverb 0.42
+level -1.4db
+
+sound FAR LIGHT
+job a pure tone that swells out of the dark and leaves a long trace
+plays wide
+keys 55 88
+bank shape aux attack release delay glide drive reverb
+want attack_ms 120 2000 it swells
+want tail_s 1.5 11.5 a long trace
+engine fm harmonic 0.469 shape 0.02 morph 0.5 interval 12st filter ladder cutoff 4000hz key_track 0.4 motion 20% free_rate 0.4hz any_start on to_filter off
+attack 380ms decay 4s sustain 0.85 release 1.4s velocity 0.5 vel_shape +12% glide 0.6 drive 0.3 delay 0.45 dly_time 1/4. reverb 0.62
+level -1.1db
+
+sound GLASS LINE
+job glass rubbed with a wet finger
+plays wide
+keys 60 93
+bank shape harmonic attack release motion envelope delay reverb
+want attack_ms 50 1500 a wet finger
+want tail_s 1 11.5 it stays in the room
+engine fm harmonic 0.742 shape 0.03 morph 0.5 filter k35high cutoff 420hz resonance 0.1 key_track 0.6 motion 14% free_rate 4.1hz late 0.3s to_level on to_filter off
+attack 190ms decay 4s sustain 0.85 release 1.1s velocity 0.5 vel_shape +12% width 0.18 drive 0.3 delay 0.3 dly_time 1/4 reverb 0.6
+level 2.7db
+
+sound AURORA
+job light that climbs by octaves while the chord below hardly moves
+plays pads
+keys 45 81
+bank interval harmonic attack release motion width speed reverb
+want attack_ms 300 3100 slow
+want tail_s 1.5 11.5 endless
+engine harmonic harmonic 0.3 shape 0.3 morph 0.2 interval 12st width 0.45 filter k35high cutoff 240hz resonance 0 key_track 0.3 motion 50% free_rate 0.19hz any_start on to_filter off
+attack 1.5s decay 5s sustain 1 release 2.8s velocity 0.4 vel_shape +15% drive 0.25 delay 0.3 dly_time 1/4. reverb 0.75
+level -9.0db
+
+family HITS2
+sound TIGHT SNR
+job all crack: a short body and wires that are gone with it
+plays hits
+keys 48 67
+bank shape sub_noise length decay cutoff pitch_env drive reverb
+want drop_ms 20 260 tight
+want noisy 0.003 1 wires
+engine fm harmonic 0.609 shape 0.1 morph 0.5 filter k35high cutoff 200hz resonance 0.1 key_track 0 pitch_env 3st
+filt_dec 30ms filt_sus 0 hit_puff 0.2 sub_noise 60noise decay 230ms sustain 0 release 60ms velocity 0.5 vel_drive 0%
+drive 0.95 reverb 0.14 octave -1oct
+level -1.1db
+
+sound BIG SNARE
+job the eighties snare: a deep hit with a hall that is cut with the key
+plays hits
+keys 45 64
+bank shape sub_noise release decay cutoff pitch_env length reverb
+want noisy 0.003 1 wires
+want drop_ms 80 900 big
+engine fm harmonic 0.609 shape 0.06 morph 0.5 filter k35high cutoff 110hz resonance 0.1 key_track 0 pitch_env 7st filt_dec 60ms filt_sus 0 hit_puff 0.6
+sub_noise 62noise decay 420ms sustain 0 release 260ms velocity 0.4 vel_drive +30% drive 1 reverb 0.5 octave -1oct
+level -3.2db
+
+sound OPEN HAT
+job hiss with a ring in it, as long as the offbeat
+plays hats
+keys 48 84
+bank shape width length decay cutoff envelope drive reverb
+want bright_early 5000 18000 all top
+want drop_ms 90 900 open
+engine noise harmonic 1 shape 1 morph 0.1 filter k35high cutoff 7500hz resonance 0.5 key_track 0.2 sub_noise 40noise
+decay 480ms sustain 0 release 160ms velocity 0.5 vel_drive +30% drive 0.7 width 0.1 reverb 0.08
+level -0.6db
+
+sound METAL HAT
+job six bad bells through a high filter
+plays hats
+keys 48 84
+bank shape harmonic length decay cutoff envelope drive bite
+want bright_early 4000 18000 all top
+want drop_ms 15 400 short
+engine fm harmonic 0.95 shape 0.7 morph 0.8 bite 0.6 interval 6st octave 2oct filter k35high cutoff 7000hz resonance 0.3 key_track 0.1
+decay 170ms sustain 0 release 70ms velocity 0.5 vel_shape +15% vel_drive +30% drive 0.8 sub_noise 20noise
+level -0.3db
+
+family FX
+sound LONG FALL
+job two bars down: hiss whose wobble slows as it sinks, for the way into a break
+plays shots
+keys 36 84
+bank motion free_rate filt_dec envelope cutoff resonance delay reverb
+want bright_move 18 90 it falls far
+want tail_s 0.8 11.5 a splash
+engine noise harmonic 1 shape 1 morph 0.1 filter band cutoff 150hz resonance 0.55 key_track 0.1 envelope 72% filt_dec 3.4s filt_sus 0 motion 34% free_rate 8hz dies 2.6s to_shape off
+decay 6s sustain 0.3 release 1.4s velocity 0.6 drive 0.55 reverb 0.55 delay 0.25 dly_time 1/8.
+level -3.8db
+
+sound BOOM
+job one hit for the first beat of a new part: a falling floor and a hall behind it
+plays lowshots
+keys 24 55
+bank pitch_env hit_puff release decay cutoff filt_dec drive reverb
+want tail_s 1.5 11.5 the hall
+want tone_200ms 25 140 it lands low
+engine fm harmonic 0.469 shape 0.03 morph 0.5 filter ladder cutoff 2600hz resonance 0 key_track 0 pitch_env 22st filt_dec 190ms filt_sus 0 hit_puff 0.6 sub_noise 14noise
+decay 900ms sustain 0 release 700ms velocity 0.5 vel_drive +35% drive 0.8 reverb 0.72
+level -5.1db
+
+family VOICES2
+sound LOW CHANT
+job a cellar of monks on one vowel, a fifth above them if you listen
+plays drones
+keys 28 55
+bank morph harmonic attack release cutoff motion width reverb
+want attack_ms 80 2600 slow
+want tail_s 1 11.5 a cellar
+engine formant harmonic 0.4 shape 0.3 morph 0.5 interval 12st filter ladder cutoff 1700hz resonance 0.15 key_track 0.2
+motion 45% free_rate 0.12hz any_start on to_filter off attack 500ms decay 5s sustain 1 release 1.6s velocity 0.5
+vel_drive +10% width 0.1 drive 0.5 sub_noise 15sub reverb 0.58
+level 0.0db
+
+sound GROAN
+job something large turning over in its sleep
+plays beats
+keys 24 52
+bank morph shape glide motion cutoff speed drive reverb
+want bright_move 2 60 the mouth moves
+want low_db -14 0 large
+engine formant harmonic 0.3 shape 0.25 morph 0.35 filter ladder cutoff 1000hz resonance 0.1 key_track 0.3 motion 60%
+speed 1/2 to_filter on attack 25ms decay 3s sustain 0.9 release 700ms velocity 0.6 vel_drive +25% glide 0.74 drive 0.6
+sub_noise 30sub reverb 0.18
+level -0.2db
+
+sound CHOIR
+job many mouths nearly closed, opening when they are held
+plays pads
+keys 43 76
+bank morph shape attack release motion width drive reverb
+want attack_ms 200 2400 slow
+want bright_move 1 50 the mouths open
+engine formant harmonic 0.55 shape 0.3 morph 0.45 interval 0st width 0.7 filter ladder cutoff 2600hz resonance 0.1 key_track 0.3 envelope 14% filt_att 2s filt_dec 5s filt_sus 0.7 motion 45% free_rate 0.16hz any_start on
+to_filter off sub_noise 7noise attack 650ms decay 5s sustain 1 release 1.7s velocity 0.5 vel_drive +20% drive 0.3 reverb 0.6
+level -3.2db
+
+sound OPEN AAH
+job one bright vowel, sung out, with a shake that comes late
+plays wide
+keys 50 81
+bank morph motion glide late cutoff width delay reverb
+want attack_ms 15 1100 sung
+want tail_s 0.5 11.5 a hall
+engine speech harmonic 0.02 shape 0.45 morph 0.16 filter ladder cutoff 5000hz key_track 0.3 motion 4% free_rate 5.2hz
+late 0.5s to_pitch on to_filter off to_shape off attack 70ms decay 4s sustain 0.9 release 320ms velocity 0.5
+vel_drive +35% width 0.22 glide 0.62 tied_glide on drive 0.35 delay 0.2 dly_time 1/4 reverb 0.5
+level 0.8db
+
+sound WHISPERS
+job breath through teeth, no note in it that anyone could sing
+plays drones
+keys 40 84
+bank envelope motion attack release cutoff resonance speed reverb
+want noisy 0.002 1 breath
+want attack_ms 50 2600 soft
+engine noise harmonic 0.9 shape 1 morph 0.2 filter band cutoff 2100hz resonance 0.45 key_track 0.1 motion 42% speed 1/8 random on to_shape off
+attack 260ms decay 5s sustain 1 release 700ms velocity 0.5 vel_drive +35% width 0.45 drive 0.3 delay 0.25 dly_time 1/8. reverb 0.5
+level -3.5db
+
+sound HUMMING
+job closed lips, close to the ear
+plays pads
+keys 40 72
+bank shape morph attack release cutoff envelope width reverb
+want attack_ms 80 1800 soft
+want ground_db -12 0 a hum
+engine formant harmonic 0.2 shape 0.12 morph 0.3 interval 0st width 0.35 filter ladder cutoff 900hz resonance 0.12 key_track 0.5 motion 2% free_rate 4.6hz late 0.6s to_pitch on to_filter off to_shape off
+attack 240ms decay 5s sustain 1 release 700ms velocity 0.5 vel_shape +12% vel_drive +25% drive 0.35 reverb 0.35
+level -5.3db
+
+family WORLD
+sound TANPURA
+job four strings that were tuned to talk to each other, struck and left alone
+plays drones
+keys 31 62
+bank shape harmonic release decay interval motion width reverb
+want drop_ms 500 3000 it rings on
+want tail_s 1 11.5 and on
+engine string harmonic 0.28 shape 0.62 morph 0.88 interval 7st filter ladder cutoff 5200hz resonance 0.1 key_track 0.3 motion 25% free_rate 0.3hz any_start on to_filter on to_shape off
+decay 4.5s sustain 0.15 release 2.2s velocity 0.5 vel_shape +25% width 0.3 drive 0.5 reverb 0.4
+level 0.5db
+
+sound BIG SKIN
+job a drum as wide as a door, struck with the flat of the hand
+plays lowshots
+keys 28 60
+bank shape pitch_env release decay cutoff length drive reverb
+want drop_ms 150 2200 a big skin
+want strength_tone 1 60 the hand
+engine modal harmonic 0.32 shape 0.25 morph 0.5 filter ladder cutoff 1600hz key_track 0.2 pitch_env 5st filt_dec 40ms filt_sus 0 hit_puff 0.5 sub_noise 30sub envelope 12%
+decay 700ms sustain 0 release 420ms velocity 0.5 vel_shape +30% vel_drive +25% drive 0.65 reverb 0.3
+level -1.7db
+
+sound SING BOWL
+job a bronze bowl stroked around its edge, two tones that beat
+plays pads
+keys 43 79
+bank shape harmonic attack release interval motion width reverb
+want attack_ms 200 2900 stroked
+want tail_s 1.5 11.5 bronze
+engine fm harmonic 0.82 shape 0.03 morph 0.5 interval 0st width 0.1 filter ladder cutoff 5000hz key_track 0.3
+motion 30% free_rate 1.3hz to_level on to_filter off any_start on attack 600ms decay 5s sustain 1 release 3.2s
+velocity 0.4 vel_shape +14% drive 0.3 reverb 0.6
+level -5.4db
+
+sound STRING SEA
+job a harp nobody plays: strings that ring because others do
+plays pads
+keys 40 76
+bank shape interval attack release motion resonance width reverb
+want tail_s 1.5 11.5 it rings on
+want attack_ms 100 2600 nobody strikes it
+engine noise harmonic 0.6 shape 1 morph 0.05 interval 7st filter comb cutoff 261.6hz resonance 0.96 key_track 1 motion 30% free_rate 3.1hz random on to_level on to_filter off
+attack 700ms decay 5s sustain 0.9 release 2.4s velocity 0.4 vel_drive +30% width 0.5 drive 0.35 reverb 0.62
+level -6.6db
+
+sound NIGHT BUGS
+job a field after dark: small wings, each with its own clock
+plays drones
+keys 48 88
+bank harmonic motion attack free_rate cutoff envelope drive reverb
+want bright_early 1500 14000 high up
+want attack_ms 30 2600 they are just there
+engine fm harmonic 0.95 shape 0.3 morph 0.9 filter k35high cutoff 3500hz resonance 0.4 key_track 0.15 motion 85%
+free_rate 13hz any_start on to_level on to_filter off to_shape off attack 400ms decay 5s sustain 1 release 900ms
+velocity 0.4 vel_drive +30% width 0.5 drive 0.5 reverb 0.4 octave 2oct random on
+level 1.9db

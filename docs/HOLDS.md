@@ -28,7 +28,7 @@ Dials 1 to 8 in the order of the table; on the APC Key 25 the lower row lies as 
 | an input's pad (14, 22) | hand | LEVEL, on every dial | | | | | | | |
 | DUB, BUILD, CLOUD | hand | their second eight, as before | | | | | | | |
 
-LIVE and DRUM held also turn the pads into sounds and kits; see `docs/PRESSES.md`.
+LIVE and DRUM held also turn the pads into sounds and kits, BUILD held makes the right column start a build, and QUANT held gathers loops for the next bar; see `docs/PRESSES.md`.
 
 ## What the moment dials do
 

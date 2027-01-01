@@ -33,6 +33,14 @@ looper's mark point (set or clear a loop start, jump to it) is not there.
   keybed key press records into that key's drum slot (`EV_REC_START` with the
   key index); releasing note 66 sends `EV_REC_STOP`. See `docs/manual.html`.
 - the 8×5 grid → track/clip select + state display
+- LIVE (64) held → the sound shelf (`ApcGrid::pressesTheShelf`): notes 2 to 5 the shelf, 39, 31, 23, 15 the family, the
+  sixteen pads above the sound, the lit one again its next shape. Places are in `src/dsp/sound_places.h`, shapes and good
+  ranges in `src/dsp/sweet_spots.h`, both written by `tools/sweet-spots`.
+- QUANT (6) held with loop or arrangement pads → `Landing` (`src/control/landing.h`): one `applyMask` 7 ms before the next
+  bar, or the drop.
+- BUILD (68) held with notes 23, 31 or 39 → a build of 4, 8 or 16 bars: `RideClock` counts on Link's beats and sends
+  `build/ride` (a serial number and the beats left) to `BuildRide` (`src/dsp/build_ride.h`), which counts samples from there
+  and opens on the beat itself. `cmd/bars_to_the_drop` tells the screens.
 
 ## Stations: DUB, BUILD, CLOUD (src/control/apc_grid.h/.cpp, midi.cpp)
 What the player sees is in docs/CONTROLS.md, "Stations"; the reasons are in ADR-166. The wiring:

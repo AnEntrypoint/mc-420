@@ -281,6 +281,7 @@ DisplayStatus onScreen(const DisplayStatus& s) {
         snprintf(shown, sizeof shown, "%.1f", v.bpm);
         v.bpm = std::strtod(shown, nullptr);
     }
+    v.barsToTheDrop = v.transport == Transport::Playing ? std::min(v.barsToTheDrop, 10) : 0;
     v.inLevel = silentBelowMeter(v.inLevel);
     v.outLevel = silentBelowMeter(v.outLevel);
     v.cpuPct = std::trunc(v.cpuPct);

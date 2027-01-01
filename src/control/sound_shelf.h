@@ -6,17 +6,20 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../dsp/sound_places.h"
+
 namespace aloop {
 
 inline constexpr int kShelfFamilies = 4;
 inline constexpr int kShelfKinds = 4;
 inline constexpr int kShelfPlacesInAKind = 4;
 inline constexpr int kSoundsInAFamily = kShelfKinds * kShelfPlacesInAKind;
+inline constexpr int kNumberedSounds = kShelfFamilies * kSoundsInAFamily;
+static_assert(kFamiliesOnAShelf == kShelfFamilies && kSoundPlacesInAFamily == kSoundsInAFamily);
 inline constexpr int kKitsInAFamily = 4;
 inline constexpr int kFirstSoundNumber = 25;
 inline constexpr int kFirstKitNumber = 7;
 inline constexpr int kNothingChosen = -1;
-inline constexpr const char* kShelfFamilyNames[kShelfFamilies] = { "PSY", "PSYDUB", "ROOTS", "DEEP" };
 
 struct ShelfPlace {
     int family = kNothingChosen;
@@ -24,7 +27,8 @@ struct ShelfPlace {
     bool there() const { return family >= 0; }
 };
 
-constexpr int soundNumberOf(ShelfPlace p) { return p.family < 0 ? kNothingChosen : kFirstSoundNumber + p.family * kSoundsInAFamily + p.place; }
+constexpr int soundPlaceOf(ShelfPlace p) { return p.family < 0 ? kNothingChosen : p.family * kSoundsInAFamily + p.place; }
+constexpr int soundNumberOf(ShelfPlace p) { return p.family < 0 || p.family >= kShelfFamilies ? kNothingChosen : kFirstSoundNumber + soundPlaceOf(p); }
 constexpr int kitNumberOf(ShelfPlace p) { return p.family < 0 ? kNothingChosen : kFirstKitNumber + p.family * kKitsInAFamily + p.place; }
 
 constexpr ShelfPlace placeOfNumber(int number, int first, int inAFamily) {
@@ -51,8 +55,8 @@ public:
         return false;
     }
     ShelfPlace placeOfSynthSound(int synthSound) const {
-        for (int f = 0; synthSound >= 0 && f < kShelfFamilies; f++)
-            for (int p = 0; p < kSoundsInAFamily; p++) if (this->synthSound({ f, p }) == synthSound) return { f, p };
+        for (int at = 0; synthSound >= 0 && at < kSoundPlaces; at++)
+            if (m_sounds[(size_t)at].load(std::memory_order_acquire) == synthSound) return { at / kSoundsInAFamily, at % kSoundsInAFamily };
         return {};
     }
 
@@ -78,7 +82,7 @@ private:
     static size_t soundAt(ShelfPlace p) { return (size_t)(p.family * kSoundsInAFamily + p.place); }
     static int kitAt(ShelfPlace p) { return p.family * kKitsInAFamily + p.place; }
 
-    std::array<std::atomic<int>, (size_t)(kShelfFamilies * kSoundsInAFamily)> m_sounds;
+    std::array<std::atomic<int>, (size_t)kSoundPlaces> m_sounds;
     std::atomic<uint32_t> m_kits{ 0 };
     std::atomic<uint32_t> m_asked{ 0 };
     std::atomic<int> m_kitThatPlays{ kNothingChosen };
@@ -91,12 +95,16 @@ inline SoundShelf& soundShelf() {
 
 inline bool offerShelfSound(int number, int synthSound) {
     const ShelfPlace p = soundOfNumber(number);
-    if (!p.there() || synthSound < 0 || synthSound >= kShelfFamilies * kSoundsInAFamily) return false;
+    if (!p.there() || synthSound < 0 || synthSound >= kSoundPlaces) return false;
     soundShelf().offerSound(p, synthSound);
     return true;
 }
 
 inline bool offerCanonicalSound(int number) { return offerShelfSound(number, number - kFirstSoundNumber); }
+
+inline void offerTheOtherShelves() {
+    for (int at = kNumberedSounds; at < kSoundPlaces; at++) soundShelf().offerSound({ at / kSoundsInAFamily, at % kSoundsInAFamily }, kSoundAtPlace[at]);
+}
 
 inline void offerShelfKit(int number) {
     const ShelfPlace p = kitOfNumber(number);

@@ -48,6 +48,16 @@ int main(int argc, char** argv) {
         if (offered) ok = ok && std::string(all[sound].name).rfind("EMPTY", 0) != 0;
         else ok = ok && std::string(all[number - kFirstSoundNumber].name).rfind("EMPTY", 0) == 0;
     }
+    offerTheOtherShelves();
+    std::set<int> others;
+    for (int at = kNumberedSounds; at < kSoundPlaces; at++) {
+        const ShelfPlace p{ at / kSoundsInAFamily, at % kSoundsInAFamily };
+        const int sound = soundShelf().synthSound(p);
+        others.insert(sound);
+        ok = ok && sound >= synthpatch::kCanonicalSoundCount && sound < count && soundNumberOf(p) == kNothingChosen && soundShelf().placeOfSynthSound(sound).family == p.family;
+    }
+    for (int at = 0; at < kNumberedSounds; at++) ok = ok && kSoundAtPlace[at] == at;
+    ok = ok && others.size() == (size_t)(count - synthpatch::kCanonicalSoundCount);
     std::printf("shelf-bank: %zu sound offers, %zu kit offers, %s\n", passed.size(), kits.size(), ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }

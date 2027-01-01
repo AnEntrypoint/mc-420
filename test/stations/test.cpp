@@ -322,6 +322,67 @@ void tailsEnd() {
 
 }
 
+double highestFrequencyShare(const Sound& x, size_t from, size_t to, double hz) {
+    const Sound part(x.begin() + (long)from, x.begin() + (long)std::min(to, x.size()));
+    return rmsOf(highPassed(part, hz), 2000, part.size()) / std::max(1.0e-9, rmsOf(part, 2000, part.size()));
+}
+
+void aBuildDropsByItself() {
+    const Beat beat{ 125.0 };
+    const double bar = 4.0 * beat.samplesPerBeat();
+    for (const int bars : { 4, 8, 16 }) {
+        const std::string what = "a build of " + std::to_string(bars) + " bars: ";
+        const Sound dry = drumLoop((bars + 6) * bar / kRate, beat);
+        const size_t pressed = (size_t)(0.3 * bar) / kBlock * kBlock;
+        const Sound out = throughBuild(dry, beat, [&](size_t at, const auto& set) { if (at == pressed) set("build/ride", rideOrder(1, 4.0 * (bars - (double)at / bar) + 0.3)); });
+        const auto at = [&](double b) { return (size_t)std::llround(b * bar); };
+        const size_t drop = at(bars);
+        require(finite(out) && peakOf(out, 0, out.size()) < 1.5, what + "peak " + std::to_string(peakOf(out, 0, out.size())));
+        require(!std::memcmp(out.data(), dry.data(), pressed * sizeof(float)), what + "nothing before the press");
+        const double gap = rideGapBars((float)bars - 0.3f);
+        const double quiet = decibels(rmsOf(out, at(bars - gap) + 1500, drop - 400)), loud = decibels(rmsOf(dry, drop, at(bars + 1)));
+        require(quiet < loud - 9.0, what + "the gap stands at " + std::to_string(quiet - loud) + " dB");
+        const double firstHit = decibels(rmsOf(out, drop, drop + 2400)) - decibels(rmsOf(dry, drop, drop + 2400));
+        require(std::fabs(firstHit) < 0.8, what + "the first hit after the drop is " + std::to_string(firstHit) + " dB off");
+        double worst = 0.0;
+        for (size_t i = drop; i < drop + 480; i++) worst = std::max(worst, (double)std::fabs(out[i] - dry[i]));
+        require(worst < 0.12, what + "the first 10 ms after the drop differ by " + std::to_string(worst));
+        const double bassIn = highestFrequencyShare(out, at(0.0), at(0.25), 150.0), bassOut = highestFrequencyShare(out, at(bars - 1.0), at(bars - 0.5), 150.0);
+        require(bassOut > bassIn && bassOut > 0.8, what + "the bass is out in the last bar: " + std::to_string(bassOut) + " against " + std::to_string(bassIn));
+        for (double b = 0.5; b < bars - 0.75; b += 0.5) {
+            const double rise = decibels(rmsOf(out, at(b), at(b + 0.5))) - decibels(rmsOf(dry, at(b), at(b + 0.5)));
+            require(rise < 1.5, what + "bar " + std::to_string(b) + " stands " + std::to_string(rise) + " dB over the mix");
+        }
+        const double after = decibels(rmsOf(out, at(bars + 4), at(bars + 5))) - decibels(rmsOf(dry, at(bars + 4), at(bars + 5)));
+        require(std::fabs(after) < 0.05, what + "clean afterwards: " + std::to_string(after));
+        if (const char* folder = std::getenv("STATIONS_WAV")) {
+            FILE* f = std::fopen((std::string(folder) + "/ride" + std::to_string(bars) + ".f32").c_str(), "wb");
+            std::fwrite(out.data(), sizeof(float), out.size(), f);
+            std::fclose(f);
+        }
+    }
+}
+
+void aBuildEndsByHand() {
+    const Beat beat{ 125.0 };
+    const double bar = 4.0 * beat.samplesPerBeat();
+    const Sound dry = drumLoop(8.0 * bar / kRate, beat);
+    const size_t start = 0, stop = (size_t)(3.5 * bar) / kBlock * kBlock;
+    const Sound out = throughBuild(dry, beat, [&](size_t at, const auto& set) {
+        if (at == start) set("build/ride", rideOrder(1, 16.0));
+        if (at == stop) set("build/ride", rideOrder(2, 0.0));
+    });
+    const double level = decibels(rmsOf(out, stop + 4800, stop + 24000)) - decibels(rmsOf(dry, stop + 4800, stop + 24000));
+    require(std::fabs(level) < 1.0, "a build ended by hand gives the mix back at once: " + std::to_string(level) + " dB");
+    const Sound longer = throughBuild(dry, beat, [&](size_t at, const auto& set) {
+        if (at == start) set("build/ride", rideOrder(1, 16.0));
+        if (at == stop) set("build/ride", rideOrder(2, 10.0));
+    });
+    const auto at = [&](double b) { return (size_t)std::llround(b * bar); };
+    require(decibels(rmsOf(longer, at(4.0) + 200, at(4.1))) < decibels(rmsOf(dry, at(4.0) + 200, at(4.1))) - 3.0, "a build that is asked for again goes on past the first drop");
+    require(std::fabs(decibels(rmsOf(longer, at(6.0), at(6.05))) - decibels(rmsOf(dry, at(6.0), at(6.05)))) < 0.8, "and drops at the new place");
+}
+
 int main() {
     restIsUntouched();
     buildEntersAndLeavesWithoutAStep();
@@ -331,6 +392,8 @@ int main() {
     listenForClicks("CLOUD", kCloudSweeps, (int)(sizeof kCloudSweeps / sizeof kCloudSweeps[0]), true);
     repeatsStayOnTheBeat();
     tailsEnd();
+    aBuildDropsByItself();
+    aBuildEndsByHand();
     everythingAtOnce();
     std::printf("stations: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

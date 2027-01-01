@@ -5,7 +5,8 @@ for the common parts. Every screen answers the same questions in the same order,
 most important first:
 
 1. **What is happening now**: `REC7` (recording looper 7), `PLAY`, `STOP`
-   (loops recorded, none playing) or `EMPTY`.
+   (loops recorded, none playing) or `EMPTY`. While a build runs it is `DROP` and the
+   bars that are left from the ninth on (`DROP3`).
 2. **Where in the phrase**: beat `3/8` (or seconds while the first take is being
    recorded, before a tempo exists) and the tempo in BPM.
 3. **Anything wrong**: one alert replaces the lowest line while it lasts.

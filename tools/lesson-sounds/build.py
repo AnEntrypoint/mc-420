@@ -8,7 +8,7 @@ import lesson
 HEADER = os.path.join(lesson.ROOT, "src/dsp/lesson_sounds.h")
 WORDS = ("sound", "job", "plays", "keys", "bank", "want", "clicks")
 LONGEST_NAME, LONGEST_FAMILY = 10, 8
-FAMILY_SIZE = (4, 12)
+FAMILY_SIZE = (1, 16)
 
 
 def faults(sounds, phrases, old):

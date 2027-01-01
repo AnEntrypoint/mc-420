@@ -52,8 +52,8 @@ const SHELF_COLUMNS = 4, SHELF_ROWS = 4;
 export function shelfNow(shelf, held, family, chosen) {
   const isSound = held === shelf.soundHold;
   if (family < 0 || (!isSound && held !== shelf.kitHold)) return null;
-  const places = isSound ? SHELF_COLUMNS * SHELF_ROWS : SHELF_COLUMNS, first = (isSound ? shelf.firstSound : shelf.firstKit) + family * places;
-  return { isSound, places, first, chosenPlace: chosen >= first && chosen < first + places ? chosen - first : -1 };
+  const places = isSound ? SHELF_COLUMNS * SHELF_ROWS : SHELF_COLUMNS, first = (isSound ? 0 : shelf.firstKit) + family * places;
+  return { isSound, places, first, shelf: isSound ? Math.floor(family / shelf.families.length) : -1, families: isSound ? shelf.shelves[Math.floor(family / shelf.families.length)].families : shelf.families.map((f) => f.name), family: family % shelf.families.length, chosenPlace: chosen >= first && chosen < first + places ? chosen - first : -1 };
 }
 export const loopOfPlace = (place) => (SHELF_ROWS - Math.floor(place / SHELF_COLUMNS)) * SHELF_COLUMNS + place % SHELF_COLUMNS;
 

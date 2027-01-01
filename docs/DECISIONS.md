@@ -3179,3 +3179,49 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
 - `dsp/loop.dsp` is left as it is: these act on playback only, and new controls there risk the Faust codegen cliff.
 
 **Rejected.** GLIDE as a ramp time for the punch itself: turning the dial while held would change nothing until the next press.
+
+## ADR-198 — 256 synth sounds on four shelves of pads (2027-01-01)
+
+**Context.** Of 195 sounds only the 64 of the shelf could be chosen on the pads; 131 were reached one step at a time by a keyboard's CC. The sound design guide's fields (rises, falls, drums, voices, struck and blown things) had few sounds or none.
+
+**Decision.**
+- 61 sounds are added at the end of `tools/lesson-sounds/sounds.txt`, so no number moves. 64 + 27 + 165 = 256 = four shelves of four families of sixteen.
+- `tools/sweet-spots/places.txt` says where each stands and `places.py` writes `src/dsp/sound_places.h`; a sound without a place, or with two, does not compile. The first shelf is the SMK-420's 64 by the same numbers, sounds and knobs unchanged.
+- LIVE held: the lowest loop row, dark before, is the shelf. Every sound is at most three presses away and a shelf opens where it was left. Stepping by CC 112 and 113 follows the places.
+- The knobs of the 192 others are laid out by job: cutoff fifth, then resonance or envelope, drive, space; above them two for the tone, one for how a note begins, one for how it falls. About 110 knobs whose turn by a quarter moved the sound less than 1 to 2 dB gave way to dials of that sound that move it by 3 dB or more (`banks.py`, from what `felt.py` measured).
+- The kits keep their four families.
+
+**Rejected.** Pages of sounds turned by a double press: nothing on the pads would say which page is open. Favourites: something to keep up before it helps.
+
+## ADR-199 — Four shapes of every sound (2027-01-01)
+
+**Context.** A wide choice helps only while it stays clear. More places would need more shelves and names.
+
+**Decision.** The lit pad pressed again gives the same sound in another shape: PLAIN, BRIGHT, SOFT, WILD, the same four words for every sound. A shape is a set of places for the sound's own eight knobs, so nothing is hidden and every knob goes on from it. `tools/sweet-spots/shapes.py` tries forty sets per sound inside its good ranges (and three more rounds of them where the first finds too few), keeps those 3 to 15 dB away in tone, in tune and not too loud, takes the brightest, the darkest and the one that moves most, at least 3 dB apart, and levels them to the plain sound. Every set is also heard on three keys two octaves apart, the basses an octave lower, and only one that stays within 3 dB of the plain sound there is taken, 7 where nothing else fits: a first version judged in the middle of the range only had basses whose SOFT vanished on the upper keys. `State` has the shape, so the sound as it came, undo and a saved performance know it; a performance from before reads as plain.
+
+**Rejected.** Random shapes on the press: the best one could not be found again.
+
+## ADR-200 — A knob spends its way where the sound is good (2027-01-01)
+
+**Context.** The arrangement guide asks to limit each knob to the usable part of its travel. Many dials do nothing over a third of their way, or break off into silence or a peak at one end.
+
+**Decision.** `measure.py` renders every knob of every sound at eleven places. The good range (`sweet.py`) runs from the sound as it came outwards while it stays within 12 dB below and 6 dB above it and does not clip, less the ends where a step changes the tone under 0.9 dB and the level under 0.4 dB, and is never narrower than three tenths. It takes the middle 70 % of the knob, each end that was cut 15 %; the whole dial stays in reach. Dials in steps keep an even way. The knob's place, not the dial's, is what the page shows, what moves record and what a keyboard steps, so a knob stands where the hand left it. Moves saved before are converted as they are read.
+
+**Cost.** Two divisions per knob message, on the control thread. No latency.
+
+## ADR-201 — A build that drops by itself, and loops that change on the next bar (2027-01-01)
+
+**Context.** The arrangement guide's strongest moves are a build of 4, 8 or 16 bars with a gap before the drop, and several parts changing on one downbeat. Both asked for two hands on dials for the whole build and a press in time.
+
+**Decision.**
+- BUILD held and 23, 31 or 39: `BuildRide` shapes the finished mix from the beats that are left: high-pass 24 to 420 Hz, room, noise with its peak a bar before the end, a roll of 1, 1/2, 1/4 and 1/8 beat, a rise, a little less level, and a gap of two beats, one or a half. It counts samples from Link's beat and opens 3 ms before the downbeat, so the drop's attack is whole. The stations' own dials add to it and are not touched.
+- It ends on a bar line, the asked number of bars after the one nearest to the press. Ending on a group of four bars instead was tried and dropped: where a group begins is not known, and a build of 4 could last 2 or 6.
+- A tap on BUILD drops at once; a length pressed during a build begins again, which is a false drop.
+- QUANT held gathers loops and an arrangement; letting go arms one change for the next bar, or for the drop. QUANT's own switch happens only when nothing was gathered.
+- The beat is Link's. When Link gives none, `LoopBeat` counts on the playing loops themselves, so both work in a build without Link or with Link off. With no loop playing there is no beat, and the change is made at once.
+- Lights, the page and every screen say what is coming.
+
+**Loop timing.** Nothing moves a loop's phase or length; the change is the loops' ordinary play state. No audio latency is added.
+
+**Rejected.** Landing everything on the bar by default: a mute must answer the hand.
+

@@ -142,7 +142,7 @@ dial/4/8	dial/4/8+ engine/cloud/shimmer+	dial/4/8+ engine/cloud/shimmer+
 dial/5/1	dial/5/1+ is/undo=1	dial/5/1+ is/undo=1
 dial/5/2	dial/5/2+ is/undo=1	dial/5/2+ is/undo=1
 dial/5/3	dial/5/3+ is/undo=1	dial/5/3+ is/undo=1
-dial/5/4	dial/5/4+ is/undo=1	dial/5/4+ is/undo=1
+dial/5/4	dial/5/4- is/undo=1	dial/5/4- is/undo=1
 dial/5/5	dial/5/5- is/undo=1	dial/5/5- is/undo=1
 dial/5/6	dial/5/6+ is/undo=1	dial/5/6+ is/undo=1
 dial/5/7	dial/5/4+ dial/5/7+ is/undo=1	dial/5/4+ dial/5/7+ is/undo=1

@@ -9,6 +9,10 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "sound_places.h"
+#include "sweet_spots.h"
+#include "sweet_travel.h"
+
 namespace aloop {
 
 namespace synthpatch {
@@ -146,6 +150,7 @@ struct Sound {
 struct State {
     float values[kDials] = {};
     int sound = 0;
+    int shape = 0;
 };
 
 inline const Sound* sounds(int& count);
@@ -163,6 +168,12 @@ inline int knobDialAt(int layer, int soundIndex, int knob) {
     return layer == 1 ? kDialOfLayer[1][knob] : bankDialAt(soundIndex, knob);
 }
 
+inline SweetTravel travelAt(int layer, int soundIndex, int knob) {
+    if (layer != 0 || knob < 0 || knob >= kLayerDials || soundIndex < 0 || soundIndex >= kSoundPlaces) return SweetTravel(SweetRange{});
+    const SweetSpots& spots = kSweetSpots[soundIndex];
+    return SweetTravel(SweetRange{ (float)spots.low[knob] / 255.0f, (float)spots.high[knob] / 255.0f });
+}
+
 class Patch {
 public:
     Patch() { load(baseOf(kStartSound)); }
@@ -174,6 +185,7 @@ public:
     float base(int n) const { return n >= 0 && n < kDials ? m_base[n].load(std::memory_order_relaxed) : 0.0f; }
     unsigned changes() const { return m_changes.load(std::memory_order_acquire); }
     int sound() const { return m_sound.load(std::memory_order_relaxed); }
+    int shape() const { return m_shape.load(std::memory_order_relaxed); }
 
     template <class Send> void set(int n, float v01, Send&& send) {
         if (!has(n)) return;
@@ -206,9 +218,10 @@ public:
             if (isWave(n) ? s.values[n] > 0.5f : true) send(n, s.values[n]);
         }
         for (int n = 0; n < kDials; n++) put(n, s.values[n]);
-        const State came = baseOf(s.sound);
+        const State came = baseOf(s.sound, s.shape);
         for (int n = 0; n < kDials; n++) m_base[n].store(came.values[n], std::memory_order_relaxed);
         m_sound.store(came.sound, std::memory_order_relaxed);
+        m_shape.store(came.shape, std::memory_order_relaxed);
         changed();
     }
 
@@ -216,21 +229,31 @@ public:
         State s;
         for (int n = 0; n < kDials; n++) s.values[n] = value(n);
         s.sound = sound();
+        s.shape = shape();
         return s;
     }
 
-    static State baseOf(int index) {
+    static State baseOf(int index, int shape = 0) {
         int count = 0;
         const Sound* const all = sounds(count);
         const int at = ((index % count) + count) % count;
-        State s = stateOf(all[at]);
+        const int shaped = std::clamp(shape, 0, kSoundShapes - 1);
+        State s = stateOf(all[at], shaped ? &kShapesOfSounds[at].shape[shaped - 1] : nullptr);
         s.sound = at;
+        s.shape = shaped;
         return s;
     }
 
-    static State stateOf(const Sound& sound) {
+    static State stateOf(const Sound& sound, const ShapePlaces* shape = nullptr) {
         State s;
-        const auto placedAt = [&sound](int dial, float otherwise) {
+        const auto placedByTheShape = [&sound, shape](int dial) {
+            if (!shape) return -1.0f;
+            if (dial == Level) return ShapePlaces::place(shape->level);
+            for (int k = 0; k < kLayerDials; k++) if (sound.bank.dial[k] == dial) return ShapePlaces::place(shape->dial[k]);
+            return -1.0f;
+        };
+        const auto placedAt = [&sound, &placedByTheShape](int dial, float otherwise) {
+            if (const float v = placedByTheShape(dial); v >= 0.0f) return v;
             for (int k = 0; k < sound.count; k++) if (sound.placed[k].dial == dial) return sound.placed[k].v;
             return otherwise;
         };
@@ -252,6 +275,7 @@ public:
             if (isWave(p.dial)) for (int w = WaveSine; w <= WaveRandom; w++) v[w] = 0.0f;
             v[p.dial] = p.v;
         }
+        for (int n = 0; n < kDials; n++) if (const float shaped = placedByTheShape(n); shaped >= 0.0f) v[n] = shaped;
         for (int n = 0; n < kDials; n++) s.values[n] = v[n].load(std::memory_order_relaxed);
         return s;
     }
@@ -262,27 +286,16 @@ public:
         return count;
     }
     int soundBy(int steps) const {
-        const int count = soundCount();
-        return (((sound() + steps) % count) + count) % count;
+        return kSoundAtPlace[(((place() + steps) % kSoundPlaces) + kSoundPlaces) % kSoundPlaces];
     }
     int familyBy(int steps) const {
-        int count = 0;
-        const Sound* const all = sounds(count);
-        int at = sound();
-        for (int k = std::abs(steps); k > 0; k--) {
-            const char* const here = all[at].family;
-            if (steps > 0) {
-                while (std::strcmp(all[at].family, here) == 0) at = (at + 1) % count;
-            } else {
-                while (std::strcmp(all[at].family, here) == 0) at = (at + count - 1) % count;
-                const char* const before = all[at].family;
-                while (at > 0 && std::strcmp(all[at - 1].family, before) == 0) at--;
-            }
-        }
-        return at;
+        const int family = (((place() / kSoundPlacesInAFamily + steps) % kSoundFamilies) + kSoundFamilies) % kSoundFamilies;
+        return kSoundAtPlace[family * kSoundPlacesInAFamily];
     }
+    int place() const { return kPlaceOfSound[(size_t)sound()]; }
     const char* soundName() const { int count = 0; return sounds(count)[sound()].name; }
-    const char* familyName() const { int count = 0; return sounds(count)[sound()].family; }
+    const char* shapeName() const { return kSoundShapeNames[shape()]; }
+    const char* familyName() const { return kSoundFamilyNames[place() / kSoundPlacesInAFamily]; }
 
     static float fromDial(int n, float v) { return n == Motion ? std::sqrt(v) : v; }
     static float toDial(int n, float v) { return n == Motion ? v * v : v; }
@@ -372,11 +385,13 @@ private:
             m_base[n].store(s.values[n], std::memory_order_relaxed);
         }
         m_sound.store(s.sound, std::memory_order_relaxed);
+        m_shape.store(s.shape, std::memory_order_relaxed);
     }
 
     std::atomic<float> m_values[kDials];
     std::atomic<float> m_base[kDials];
     std::atomic<int> m_sound{0};
+    std::atomic<int> m_shape{0};
     std::atomic<unsigned> m_changes{0};
 };
 

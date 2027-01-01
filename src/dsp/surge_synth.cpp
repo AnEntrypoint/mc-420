@@ -879,14 +879,11 @@ void SurgeSynth::modWheel(int value) { push({EvCC, 1, (uint8_t)std::clamp(value,
 void SurgeSynth::sustain(bool down) { push({EvCC, 64, (uint8_t)(down ? 127 : 0), 0.0f}); }
 void SurgeSynth::setDial(int layer, int dial, float v01) {
     if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return;
-    const int n = knobDial(layer, dial);
-    const float v = std::clamp(v01, 0.0f, 1.0f);
-    m_patch.set(n, synthpatch::Patch::fromDial(n, v), [this](int changed, float value) { sendPatchDial(changed, value); });
+    m_patch.set(knobDial(layer, dial), placeOf(layer, dial, v01), [this](int changed, float value) { sendPatchDial(changed, value); });
 }
 float SurgeSynth::dial(int layer, int dial) const {
     if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return 0.0f;
-    const int n = knobDial(layer, dial);
-    return synthpatch::Patch::toDial(n, m_patch.value(n));
+    return knobOf(layer, dial, m_patch.value(knobDial(layer, dial)));
 }
 void SurgeSynth::sendPatchDial(int n, float v01) {
     for (int l = 0; l < kLayers; l++)
