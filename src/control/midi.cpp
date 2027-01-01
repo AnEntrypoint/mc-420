@@ -240,7 +240,8 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     v.save = t.save.running() ? 1 : t.save.state == PerformanceSave::Failed ? 2 : 0;
     v.savedPlaces = grid.savedPerformances();
     v.gateMode = grid.liveIsAutomated() ? 1 : 0;
-    v.sound = grid.chosenSound().there() ? (uint8_t)soundNumberOf(grid.chosenSound()) : KeyboardView::kNoneChosen;
+    const int soundNumber = soundNumberOf(grid.chosenSound());
+    v.sound = soundNumber >= 0 ? (uint8_t)soundNumber : KeyboardView::kNoneChosen;
     v.kit = grid.chosenKit().there() ? (uint8_t)kitNumberOf(grid.chosenKit()) : KeyboardView::kNoneChosen;
     v.switches = (uint8_t)((grid.quantAllBeats() ? KeyboardView::kAnyWholeBeat : 0) | (grid.inputRecordable(0) ? KeyboardView::kInput1Processed : 0) | (grid.inputRecordable(1) ? KeyboardView::kInput2Processed : 0));
     for (int n = 0; n < KeyboardView::kLoops; n++) {
@@ -795,8 +796,14 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (light == ApcGrid::ShelfLight::There || light == ApcGrid::ShelfLight::Chosen) onTheShelf |= (uint16_t)(1u << place);
         }
         auto numberOr = [](int number) { return number < 0 ? kPortalNoShelf : (uint8_t)number; };
-        portal.publishShelf(shelf ? (uint8_t)grid.shelfFamily() : kPortalNoShelf, onTheShelf, numberOr(soundNumberOf(grid.chosenSound())), numberOr(kitNumberOf(grid.chosenKit())));
+        portal.publishShelf(shelf ? (uint8_t)grid.familyInHand(*shelf) : kPortalNoShelf, onTheShelf, numberOr(soundNumberOf(grid.chosenSound())), numberOr(kitNumberOf(grid.chosenKit())));
         portal.publishHold(row ? (uint8_t)(row - kHoldTable) : kPortalNoHold, there);
+        const int place = soundPlaceOf(grid.chosenSound());
+        portal.publishSoundPlace(place < 0 ? kPortalNoPlace : (uint16_t)place, (uint8_t)grid.soundShape());
+        uint32_t turns = 0;
+        for (int lp = 0; lp < kLooperCount; lp++) if (grid.landingIsChosen() && grid.looperHasContent(lp) && grid.looperPlaysAfterTheLanding(lp) != grid.looperPlaying(lp)) turns |= 1u << lp;
+        const uint8_t coming = (uint8_t)((grid.landingGathers() ? kPortalGathers : 0) | (grid.landingWaits() ? grid.buildRuns() ? kPortalWaitsForTheDrop : kPortalWaitsForTheBar : 0) | (grid.buildLengthsAreOffered() ? kPortalBuildLengths : 0));
+        portal.publishComing(turns, grid.presetOfTheLanding() < 0 ? kPortalNoArrangement : (uint8_t)grid.presetOfTheLanding(), coming, (uint8_t)std::min(255.0, std::ceil(grid.buildBarsLeft() * 8.0)));
     };
     DeliberateClear deliberateClear;
     auto bringToBase = [&](int source, const MidiMsg& aimed) {

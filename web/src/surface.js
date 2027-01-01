@@ -159,8 +159,8 @@ export function holdOrLatch(label, turn) {
 export function dial(index) {
   const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   ring.setAttribute('viewBox', '0 0 100 100');
-  ring.innerHTML = '<circle class="track" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="75 100"/><circle class="value" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="0 100"/>';
-  const arc = ring.lastChild, name = el('span.dial-name'), amount = el('span.dial-amount');
+  ring.innerHTML = '<circle class="track" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="75 100"/><circle class="sweet" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="0 100"/><circle class="value" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="0 100"/>';
+  const arc = ring.lastChild, good = ring.querySelector('.sweet'), name = el('span.dial-name'), amount = el('span.dial-amount');
   const node = el('div.dial', { tabIndex: 0, role: 'slider', 'aria-valuemin': 0, 'aria-valuemax': 100 }, el('div.dial-face', {}, ring, amount), name);
   let value = 0, shown = -1, mineUntil = 0, from = null;
   const show = () => {
@@ -184,7 +184,10 @@ export function dial(index) {
     const step = { ArrowUp: 0.01, ArrowRight: 0.01, ArrowDown: -0.01, ArrowLeft: -0.01, PageUp: 0.1, PageDown: -0.1 }[e.key];
     if (step && !refuses()) { e.preventDefault(); turnTo(value + step); }
   });
-  node.update = (label) => {
+  let sweet = '';
+  node.update = (label, from01 = 0, to01 = 0) => {
+    const range = (to01 - from01) * 75 + ' 100';
+    if (range + from01 !== sweet) { sweet = range + from01; good.setAttribute('stroke-dasharray', range); good.setAttribute('stroke-dashoffset', -from01 * 75); }
     setText(name, label || 'Unused');
     node.classList.toggle('unused', !label);
     node.setAttribute('aria-label', label || 'Unused dial');

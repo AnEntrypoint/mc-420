@@ -3,6 +3,7 @@
 
 #include <memory>
 
+#include "build_ride.h"
 #include "jump_smoother.h"
 #include "station_kernels.h"
 
@@ -10,7 +11,7 @@ namespace aloop {
 
 enum BuildControl : int {
     kBuildReverb = 0, kBuildRoll, kBuildTime, kBuildGate, kBuildPump,
-    kBuildTail, kBuildRise, kBuildGateRate, kBuildNoise, kBuildTone, kBuildDrive, kBuildGateShape, kBuildPumpShape, kBuildControls
+    kBuildTail, kBuildRise, kBuildGateRate, kBuildNoise, kBuildTone, kBuildDrive, kBuildGateShape, kBuildPumpShape, kBuildRide, kBuildControls
 };
 
 constexpr float kBuildSliceBeats[] = { 0.125f, 1.0f / 6.0f, 0.25f, 1.0f / 3.0f, 0.5f, 1.0f, 2.0f };
@@ -26,6 +27,7 @@ constexpr StationControl kBuildControlTable[kBuildControls] = {
     { "build/gate", 0.0f }, { "build/pump", 0.0f },
     { "build/tail", 0.4f }, { "build/rise", 0.0f }, { "build/gaterate", 0.5f }, { "build/noise", 0.0f },
     { "build/tone", 0.5f }, { "build/drive", 0.0f }, { "build/gateshape", 0.5f }, { "build/pumpshape", 0.5f },
+    { "build/ride", 0.0f },
 };
 
 inline int buildChoice(float v, int count) { return std::min(count - 1, std::max(0, (int)(v * (float)count))); }
@@ -377,7 +379,10 @@ public:
         for (BlockRamp* ramp : { &m_noise, &m_gate, &m_pump, &m_send }) ramp->follow(0.0f, 0.0f);
         m_roll.init(sampleRate, block);
         m_reverb.init(sampleRate);
+        m_ride.init(sampleRate);
     }
+
+    float rideBarsLeft() const { return m_ride.barsLeftNow(); }
 
     float* controlCell(const char* name) { return m_cells.cell(name); }
 
@@ -391,7 +396,7 @@ public:
             && m_cells[kBuildRoll] < kBuildRollOffBelow;
     }
 
-    bool active() const { return !atRest() || !m_settled; }
+    bool active() const { return !atRest() || !m_settled || m_ride.wants(m_cells[kBuildRide]); }
 
     void process(float* x, int n) {
         if (active()) render(x, n);
@@ -410,19 +415,24 @@ private:
     void processSpan(float* x, int n, double bar01, double barStep01) {
         bar01 -= std::floor(bar01);
         const float sliceBeats = kBuildSliceBeats[buildChoice(m_cells[kBuildTime], kBuildSlices)];
-        if (m_cells[kBuildRoll] >= kBuildRollOffBelow || !m_roll.idle())
-            m_roll.process(m_cells[kBuildRoll], sliceBeats, 12.0f * m_cells[kBuildRise], bar01, barStep01, x, n);
+        m_ride.follow(m_cells[kBuildRide], bar01, barStep01, n);
+        const RideShape ride = m_ride.shape();
+        const float roll = m_cells[kBuildRoll];
+        if (roll >= kBuildRollOffBelow || ride.roll > 0.0f || !m_roll.idle())
+            m_roll.process(std::max(roll, ride.roll), ride.roll > 0.0f ? ride.sliceBeats : sliceBeats, 12.0f * std::max(m_cells[kBuildRise], ride.rise), bar01, barStep01, x, n);
         m_drive.process(m_cells[kBuildDrive], m_cells[kBuildTone], x, n);
-        addNoise(x, n);
+        m_ride.highPass(x, n);
+        m_ride.dry(barStep01, x, n);
+        addNoise(std::max(m_cells[kBuildNoise], ride.noise), x, n);
         gate(sliceBeats, bar01 * 4.0, barStep01 * 4.0, x, n);
         pump(bar01 * 4.0, barStep01 * 4.0, x, n);
         wash(x, n);
         m_settled = atRest() && m_roll.idle() && m_drive.silent() && m_noise.silent() && m_gate.silent()
-                 && m_pump.silent() && m_send.silent() && !m_reverb.ringing();
+                 && m_pump.silent() && m_send.silent() && !m_reverb.ringing() && m_ride.settled();
     }
 
-    void addNoise(float* x, int n) {
-        m_noise.follow(m_cells[kBuildNoise], m_pole);
+    void addNoise(float amount, float* x, int n) {
+        m_noise.follow(amount, m_pole);
         if (m_noise.silent()) return;
         const float from = m_noise.from(), step = m_noise.stepPer(n);
         const float bright = 1.0f - std::exp(-6.2831853f * kDarkestNoiseHz * std::pow(kBrightestNoiseHz / kDarkestNoiseHz, m_noise.to()) / m_sampleRate);
@@ -489,7 +499,7 @@ private:
     }
 
     void wash(float* x, int n) {
-        m_send.follow(m_cells[kBuildReverb], m_pole);
+        m_send.follow(std::max(m_cells[kBuildReverb], m_ride.reverb()), m_pole);
         if (m_send.silent() && !m_reverb.ringing()) return;
         float send[kStationSpan];
         const float from = m_send.from(), step = m_send.stepPer(n);
@@ -499,7 +509,7 @@ private:
             send[i] = x[i] * amount;
             x[i] *= 1.0f - kDryGivenToWash * beyondHalf * beyondHalf;
         }
-        const float tail = clamp01(m_cells[kBuildTail]);
+        const float tail = m_ride.tailIsShort() && m_cells[kBuildReverb] <= 0.0f ? kTailOverTheDrop : clamp01(m_cells[kBuildTail]);
         m_reverb.process(send, kShortestTailSeconds * std::pow(kLongestTailSeconds / kShortestTailSeconds, tail), x, n);
     }
 
@@ -514,6 +524,7 @@ private:
     static constexpr float kPumpBottom = 0.24f;
     static constexpr float kPumpDepth = 0.94f;
     static constexpr float kDryGivenToWash = 0.75f;
+    static constexpr float kTailOverTheDrop = 0.25f;
     static constexpr float kShortestTailSeconds = 0.6f;
     static constexpr float kLongestTailSeconds = 14.0f;
 
@@ -524,6 +535,7 @@ private:
     BeatRoll m_roll;
     SteadyDrive m_drive;
     WashReverb m_reverb;
+    BuildRide m_ride;
     StationNoise m_random;
     BlockRamp m_noise;
     BlockRamp m_gate;

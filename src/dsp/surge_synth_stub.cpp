@@ -23,13 +23,11 @@ void SurgeSynth::modWheel(int) {}
 void SurgeSynth::sustain(bool) {}
 void SurgeSynth::setDial(int layer, int dial, float v01) {
     if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return;
-    const int n = knobDial(layer, dial);
-    m_patch.set(n, synthpatch::Patch::fromDial(n, v01), [](int, float) {});
+    m_patch.set(knobDial(layer, dial), placeOf(layer, dial, v01), [](int, float) {});
 }
 float SurgeSynth::dial(int layer, int dial) const {
     if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return 0.0f;
-    const int n = knobDial(layer, dial);
-    return synthpatch::Patch::toDial(n, m_patch.value(n));
+    return knobOf(layer, dial, m_patch.value(knobDial(layer, dial)));
 }
 void SurgeSynth::setPatchDial(int n, float v01) { m_patch.set(n, v01, [](int, float) {}); }
 void SurgeSynth::recallPatch(const synthpatch::State& state) { m_patch.recall(state, [](int, float) {}); }

@@ -69,12 +69,13 @@ void theOldDialsAreTheSameDials() {
     for (int d = 0; d < SurgeSynth::kDials; d++) {
         const int n = dial::bankDialAt(start, d);
         expect(s.knobDial(0, d) == n, "a plain knob follows the sound's bank");
-        expect(std::fabs(s.dial(0, d) - dial::Patch::toDial(n, starting.values[n])) < 1e-6f, "the bank starts on the sound's own value");
+        const aloop::SweetTravel travel = s.travel(0, d);
+        expect(std::fabs(s.dial(0, d) - travel.knobAt(dial::Patch::toDial(n, starting.values[n]))) < 1e-6f, "the bank starts on the sound's own value");
         s.setDial(0, d, 0.37f);
         expect(std::fabs(s.dial(0, d) - 0.37f) < 1e-6f, "a banked knob reads back");
-        expect(std::fabs(s.patchDial(n) - dial::Patch::fromDial(n, 0.37f)) < 1e-6f, "a banked knob turns its mapped dial");
+        expect(std::fabs(s.patchDial(n) - dial::Patch::fromDial(n, travel.valueAt(0.37f))) < 1e-6f, "a banked knob turns its mapped dial");
         s.setPatchDial(n, 0.81f);
-        expect(std::fabs(s.dial(0, d) - dial::Patch::toDial(n, 0.81f)) < 1e-6f, "a patch dial moves its banked knob behind it");
+        expect(std::fabs(s.dial(0, d) - travel.knobAt(dial::Patch::toDial(n, 0.81f))) < 1e-6f, "a patch dial moves its banked knob behind it");
     }
 }
 
@@ -100,7 +101,7 @@ void banksFollowTheSoundAndCatalogFits() {
         for (int d = 0; d < dial::kLayerDials; d++) {
             const int n = sound.bank.dial[d];
             expect(s.knobDial(0, d) == n, std::string(sound.name) + " bank knob maps to its dial");
-            expect(std::fabs(s.dial(0, d) - dial::Patch::toDial(n, s.patchDialBase(n))) < 1e-6f, std::string(sound.name) + " starts on its sweetspot");
+            expect(std::fabs(s.travel(0, d).valueAt(s.dial(0, d)) - dial::Patch::toDial(n, s.patchDialBase(n))) < 1e-5f, std::string(sound.name) + " starts on its sweetspot");
         }
         expect(s.knobDial(1, 0) == dial::kDialOfLayer[1][0] && s.knobDial(1, 7) == dial::kDialOfLayer[1][7], std::string(sound.name) + " keeps the second layer as ordinary dials");
     }
@@ -111,12 +112,12 @@ void banksFollowTheSoundAndCatalogFits() {
     s.recallSound(modal);
     const float engine = s.patchDial(dial::Engine);
     s.setDial(0, 1, 0.73f);
-    expect(s.patchDial(dial::Engine) == engine && std::fabs(s.patchDial(dial::Morph) - 0.73f) < 1e-5f, "OFF BEAT's second knob changes its morph and leaves its engine");
+    expect(s.patchDial(dial::Engine) == engine && std::fabs(s.patchDial(dial::Morph) - s.travel(0, 1).valueAt(0.73f)) < 1e-5f, "OFF BEAT's second knob changes its morph and leaves its engine");
     for (int k = dial::kCanonicalSoundCount; k < count; k++) if (std::string(all[k].name) == "MODAL PLK") {
         s.recallSound(k);
         const float before = s.patchDial(dial::Cutoff);
-        s.setDial(0, 0, 0.23f);
-        expect(std::fabs(s.patchDial(dial::Cutoff) - 0.23f) < 1e-5f && before != 0.23f, "MODAL PLK's first knob is its cutoff");
+        s.setDial(0, 4, 0.23f);
+        expect(std::fabs(s.patchDial(dial::Cutoff) - s.travel(0, 4).valueAt(0.23f)) < 1e-5f && before != s.patchDial(dial::Cutoff), "MODAL PLK's fifth knob is its cutoff, as on the shelf");
         break;
     }
 }
@@ -142,21 +143,81 @@ void movesStayTogetherAndComeBack() {
     for (int n = 0; n < SurgeSynth::kPatchDials; n++) expect(s.patchDial(n) == kept.values[n], "undo brings the moves back");
 }
 
+void everyKnobSpendsItsWayWhereItSoundsGood() {
+    bool whole = true, rises = true, comesBack = true, stands = true;
+    int narrowed = 0;
+    for (int sound = 0; sound < SurgeSynth::soundCount(); sound++)
+        for (int knob = 0; knob < dial::kLayerDials; knob++) {
+            const aloop::SweetTravel travel = dial::travelAt(0, sound, knob);
+            whole = whole && travel.valueAt(0.0f) == 0.0f && std::fabs(travel.valueAt(1.0f) - 1.0f) < 1e-6f;
+            narrowed += travel.from > 0.0f || travel.to < 1.0f;
+            stands = stands && travel.high - travel.low > 0.28f;
+            float before = -1.0f;
+            for (int k = 0; k <= 200; k++) {
+                const float turned = (float)k / 200.0f, value = travel.valueAt(turned);
+                rises = rises && value > before;
+                comesBack = comesBack && std::fabs(travel.knobAt(value) - turned) < 1e-4f;
+                before = value;
+            }
+        }
+    expect(whole, "every knob still reaches both ends of its dial");
+    expect(rises && comesBack, "it never stands still or turns back, and a value has one place on it");
+    expect(stands, "no sweet range is narrower than three tenths of the dial");
+    expect(narrowed > 800, "most knobs that fade out or break at an end spend their way in between");
+    SurgeSynth s;
+    s.setDial(0, 4, 0.5f);
+    expect(std::fabs(s.dial(0, 4) - 0.5f) < 1e-4f && std::fabs(s.patchDial(s.knobDial(0, 4)) - s.travel(0, 4).valueAt(0.5f)) < 1e-4f, "a knob stands where it was turned, the patch where the sweet range puts it");
+}
+
+void everySoundHasFourShapes() {
+    SurgeSynth s;
+    int count = 0, shaped = 0;
+    dial::sounds(count);
+    bool outside = true, apart = true, back = true;
+    for (int k = 0; k < count; k++) {
+        const dial::State plain = dial::Patch::baseOf(k);
+        bool all = true;
+        for (int shape = 1; shape < aloop::kSoundShapes; shape++) {
+            const dial::State one = dial::Patch::baseOf(k, shape);
+            int moved = 0;
+            for (int n = 0; n < dial::kDials; n++) {
+                outside = outside && one.values[n] >= 0.0f && one.values[n] <= 1.0f;
+                moved += std::fabs(one.values[n] - plain.values[n]) > 0.02f;
+            }
+            all = all && moved > 0;
+            apart = apart && one.sound == k && one.shape == shape;
+        }
+        shaped += all;
+        s.recallSound(k);
+        for (int turn = 0; turn < aloop::kSoundShapes; turn++) s.nextShape();
+        const dial::State after = s.patchState();
+        back = back && after.shape == 0 && std::equal(std::begin(after.values), std::end(after.values), std::begin(plain.values));
+    }
+    expect(outside && apart, "every shape is a whole patch of its own sound");
+    expect(back, "the fourth press on a sound brings it back as it came");
+    printf("synth-patch: %d of %d sounds have four shapes\n", shaped, count);
+    expect(shaped * 10 >= count * 9, "nine sounds in ten have all four");
+    s.recallSound(3, 2);
+    s.setDial(0, 4, 0.9f);
+    s.soundAsItCame();
+    expect(s.shape() == 2 && s.dial(0, 4) == s.knobBase(0, 4) && std::string(s.shapeName()) == "SOFT", "the sound as it came is the shape that was chosen");
+}
+
 void steppingGoesRound() {
     SurgeSynth s;
     const std::string start = s.soundName();
     for (int k = 0; k < SurgeSynth::soundCount(); k++) s.stepSound(1);
     expect(start == s.soundName(), "stepping through every sound ends where it began");
     int count = 0;
-    const dial::Sound* const all = dial::sounds(count);
+    dial::sounds(count);
     std::set<std::string> expected;
-    for (int k = 0; k < count; k++) expected.insert(all[k].family);
+    for (const char* family : aloop::kSoundFamilyNames) expected.insert(family);
     std::set<std::string> families;
     for (int guard = 0; guard < count && families.size() < expected.size(); guard++) {
         families.insert(s.familyName());
         s.stepFamily(1);
     }
-    expect(families.size() == expected.size() && families == expected, "every family, catalog included, opens in turn");
+    expect(families.size() == expected.size() && families == expected, "every family of every shelf opens in turn");
     expect(families.size() > 4, "catalog families join the shelf families");
     s.stepFamily(-1);
     const std::string family = s.familyName(), first = s.soundName();
@@ -173,6 +234,8 @@ int main() {
     everyValueReadsInTenCharacters();
     theOldDialsAreTheSameDials();
     banksFollowTheSoundAndCatalogFits();
+    everyKnobSpendsItsWayWhereItSoundsGood();
+    everySoundHasFourShapes();
     movesStayTogetherAndComeBack();
     steppingGoesRound();
     printf("synth-patch: %d sounds, %d dials, %s\n", SurgeSynth::soundCount(), SurgeSynth::kPatchDials, failures ? "FAIL" : "PASS");

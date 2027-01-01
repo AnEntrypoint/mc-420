@@ -335,6 +335,10 @@ Moments, the cut and from the top are never recorded as moves, a hold that used 
 
 **Lights.** BUILD and CLOUD are lit while they change the sound.
 
+**A build that drops by itself (ADR-201).** Hold BUILD and press a pad of the right column: 23 is 4 bars, 31 is 8, 39 is 16 (they light yellow). Lows thin out, the room opens, noise rises, a roll quickens, the last beats fall silent, and everything opens on the first beat of the bar. The three pads count down in red and blink in the last bar; screens show DROP and the bars left, the page `Drop in 3`. A tap on BUILD drops at once. BUILD held and a length pressed during a build puts the drop off. The stations' dials stay yours meanwhile. It needs a loop, since it counts that loop's bars.
+
+**Several loops on the next bar (ADR-201).** Hold QUANT, tap the loops to start or stop, or an arrangement, and let go: all change together on the next bar, or at the drop while a build runs. Green blinking will start, yellow will stop. A second tap takes one back. With no loop playing it happens at once. QUANT alone still switches the lengths.
+
 **Sidechain.** With BUILD held, a loop pad makes that loop a sidechain source instead of arming or pausing it: the other loops duck with its level. Erasing the loop clears it. PUMP needs no source: it follows the beat and lets the first tenth of the beat through, so a kick in the mix keeps its punch.
 
 **Playing CLOUD.** Turn BLEND up and the last 2.7 seconds stay in the air; the liveliest moment of the last second is where SCATTER starts from. Back at 0 it listens again. The cloud enters before the DUB effects, so it can be thrown into the echo, and a loop recorded while BLEND is fully forward holds only the pad: that is how a loop becomes a drone. Bass below 110 Hz stays out of the cloud.
@@ -384,10 +388,10 @@ knobs, moves, undo, automation and stored performances follow whichever dial
 the current sound's bank puts on each knob.
 
 Every sound carries its own bank of eight dials (`src/dsp/synth_patch.h`,
-`tools/shelf-bank/banks.json`), so a bass opens on its timbre, filter and drive,
-a lead on its glide and bite, a pad on its attack, release and motion, and a
-catalog patch on the controls that patch is built around. Dial names on the
-portal change with the sound. OFF BEAT keeps Engine on K1 and Cutoff, Resonance,
+`tools/shelf-bank/banks.json`, `tools/sweet-spots/banks.py`), so a bass opens on
+its timbre, filter and drive, a lead on its glide and bite, a pad on its attack,
+release and motion. Cutoff is the fifth knob wherever a sound has one. Dial names
+on the portal change with the sound. OFF BEAT keeps Engine on K1 and Cutoff, Resonance,
 Contour and Space on K5 to K8, with Morph, Shape and Decay on K2 to K4:
 
 | Knob (CC) | Plain on OFF BEAT | With SHIFT held (always these dials) |
@@ -433,53 +437,50 @@ them by number; notes that sound keep sounding while any of them moves.
 | 45 LENGTH | decay and release of both envelopes together | an eighth to eight times |
 | 46 CONTOUR, 47 SPACE, 48 FREE RATE | the dials that set several of these at once, and the motion's own rate | |
 
-64 shelf sounds in four families are called up by family and by sound: the sounds that passed on the
-SMK-420, by the same numbers (`tools/shelf-bank`, ADR-192). Switching on gives OFF BEAT, the first.
-A screen shows the first ten letters of a name. The shelf, its sound numbers and its SMK link
-numbers stay on those canonical 64.
+256 sounds stand on four shelves, each of four families of sixteen (`tools/sweet-spots/places.txt`, ADR-198). LIVE held
+opens them: the lowest loop row chooses the shelf, the right column the family, the sixteen loop pads above the sound.
+Switching on gives OFF BEAT, the first. A screen shows the first ten letters of a name. The first shelf is the 64 sounds
+that passed on the SMK-420, by the same numbers (`tools/shelf-bank`, ADR-192); the SMK-420 calls only those by number.
+The synth map's next-sound note and sound CC (113) step through all 256 in the order of the pads, family CC (112) through
+the sixteen families.
 
-27 catalog patches from the patch catalog (`src/dsp/catalog_sounds.h`) are appended after them in
-nine more families, using the same oscillator models, filters and fifty dials. They are reached in
-the ordinary ways: the synth map's next-sound note and sound CC (113) step through every sound and
-family, and family CC (112) steps through the catalog families after the shelf families. All
-controls stay free: a catalog patch is only a starting point with its sweetspot values and bank.
+Rows of a family are basses, leads, stabs and plucks, pads. TOOLS is laid out by use: HITS are kicks, snares, toms and
+hats; FX are rises, falls, signals and beds; VOICES and WORLD go from low to high and from struck to held.
 
-| Family | Sounds |
-|---|---|
-| PSY, 25 to 40 | OFF BEAT, BUNGEE, THREE EDGES, ELASTIC, TALKER, GLISS, TICK, CHATTER, REED GATE, STRUCK, SIDESTEP, BLOB, INHALE, SLOW BLOCK, SWEEP, WASH |
-| PSYDUB, 41 to 56 | ROUND SINGER, DEEP REST, LOW TIDE, FALLING, SCOOPED, DUB REED, DELAY WHIP, CHIRP, DUB ORGAN, CLAV COMP, ORGAN BUBBLE, SKANK, DEEP BANK, STEPPING, DUB VEIL, ORGAN BED |
-| ROOTS, 57 to 72 | ROUND, PLUMB, HOLLOW, SLIDER, SIREN, REED, CELLS, PLUCK, CHOP, BUBBLE, DEAD STOP, THROWN, LAST CHORD, WEATHER, HAZE, EDGE |
-| DEEP, 73 to 88 | SINGING, GROUND, TWO FLOORS, SKIN NOTE, FAR HORN, OCTAVES, VOICE, TINE, WORN KEYS, SHORT PAIR, WIDE STAB, SOFT PLUCK, STRINGS, LOW ORGAN, DUST, SLOW BUILD |
-| MODAL, no SMK number | MODAL PLK, COMB PLUCK, FROZEN RES |
-| SPECTRAL, no SMK number | HYBRID PAD, ACID GLTCH, ARP SLICE |
-| GRAIN, no SMK number | HERTZ GRAN, CLOUD GRAN, VOCAL CHOP, STAGGR PAD, VOX GLITCH |
-| SQUELCH, no SMK number | RUBBERY SQ, BASS SQLCH, CRUSH FORM, ACID PLUCK |
-| PERC, no SMK number | LOOP PERC, 3LANE KICK |
-| STABS, no SMK number | DARK CHORD |
-| LEADS, no SMK number | FM STACK, SLIDE LEAD, SYNC LEAD, UNISON LED |
-| ATMOS, no SMK number | GATED LEAD, FM DREAM, CPLX LEAD |
-| BASS, no SMK number | PSY BASS, SH101 BASS |
+| Shelf | Family | Sounds, a row of pads at a time |
+|---|---|---|
+| STYLES | PSY, 25 to 40 | OFF BEAT, BUNGEE, THREE EDGE, ELASTIC / TALKER, GLISS, TICK, CHATTER / REED GATE, STRUCK, SIDESTEP, BLOB / INHALE, SLOW BLOCK, SWEEP, WASH |
+| STYLES | PSYDUB, 41 to 56 | ROUND SING, DEEP REST, LOW TIDE, FALLING / SCOOPED, DUB REED, DELAY WHIP, CHIRP / DUB ORGAN, CLAV COMP, ORGAN BUBB, SKANK / DEEP BANK, STEPPING, DUB VEIL, ORGAN BED |
+| STYLES | ROOTS, 57 to 72 | ROUND, PLUMB, HOLLOW, SLIDER / SIREN, REED, CELLS, PLUCK / CHOP, BUBBLE, DEAD STOP, THROWN / LAST CHORD, WEATHER, HAZE, EDGE |
+| STYLES | DEEP, 73 to 88 | SINGING, GROUND, TWO FLOORS, SKIN NOTE / FAR HORN, OCTAVES, VOICE, TINE / WORN KEYS, SHORT PAIR, WIDE STAB, SOFT PLUCK / STRINGS, LOW ORGAN, DUST, SLOW BUILD |
+| CLUB | GOA | SAW ROLL, PSY BASS, PHASE ROLL, GOA BASS / GOA SWEEP, HAND SWEPT, SAW GRID, UNISON LED / LOOSE ARP, SUPER STAB, GOA PLUCK, GATED LEAD / HYBRID PAD, PULSE VEIL, ANTHEM, ACID TIDE |
+| CLUB | FOREST | FIRST STEP, GNARL, NIGHT ROLL, SWAMP / SNAKE, CROAKER, FROG STEP, SHRIEK / WET SNAP, TWO DROPS, OFF KEY, FM GRID / UNDERTOW, COMB WIND, FROZEN RES, DREAD |
+| CLUB | TECHNO | LOW PULSE, SLOW PUMP, PURE SUB, RUMBLE / TWIN PEAKS, FM DICE, ROBOTIC, GATE GROWL / BLOOM STAB, DARK CHORD, ACID GLTCH, DUB TECH / PALETTE, VOICINGS, FM CHOP, IRON HUM |
+| CLUB | RAVE | SH101 BASS, SQUARE HOP, RUBBERY SQ, LOW VACUUM / RAVE BITE, RAVE DICE, VACUUM, SYNC LEAD / RAVE CHORD, WASH STAB, ACID PLUCK, HIGH WIRE / VOWEL STEP, BRASS TIDE, LOOSE BEND, HOLD CHORD |
+| SLOW | HEAVY | WHOMPER, GROWLER, WARP TABLE, REESE DIVE / BASS SQLCH, CRUSH FORM, CPLX LEAD, CHEWY / WOMP, FRAME DICE, SCREECH, ARP SLICE / LOOSE WOB, WHEEL SAW, CLIMBER, STAGGR PAD |
+| SLOW | WAVE | NEON BASS, SLAP BASS, CHROME SUB, TWIN BASS / NIGHT LEAD, FM STACK, SLIDE LEAD, SINE TUNE / GLASS KEYS, BRASS HIT, TIN TINE, BENT CHORD / SUNSET, STRING BOX, HORIZON, FM DREAM |
+| SLOW | LOFI | UPRIGHT, DUB SLIDE, SOFT THUMB, OLD SUB / SAD LEAD, WHISTLER, MUTED HORN, TOY FLUTE / DUSTY KEYS, FELT KEYS, NYLON, PLECTRUM / WORN TAPE, LAMP LIGHT, SLOW DRIFT, VINYL AIR |
+| SLOW | AMBIENT | DEEP FLOOR, SUB SWELL, CELLO LOW, DRONE TUBE / FAR LIGHT, GLASS LINE, SLOW BOW, TWINKLE / SOFT BELL, GLASS DICE, MODAL PLK, COMB PLUCK / AURORA, THROAT PAD, CLOUD GRAN, HERTZ GRAN |
+| TOOLS | HITS | SHORT KICK, BALL KICK, RING KICK, 3LANE KICK / BODY SNARE, TIGHT SNR, BIG SNARE, NOISE PING / BENT TABLA, WOOD DRUM, PING TOM, LOOP PERC / NOISE HAT, OPEN HAT, METAL HAT, DICE HAT |
+| TOOLS | FX | LASER RISE, SPIN UP, POWER UP, CLICK RUN / LASER FALL, LONG FALL, OVERLOAD, BOOM / BLEEPS, PICKUP, CLANG, MEGAPHONE / SURF, FOIL, LOW SWEEP, BACKWARDS |
+| TOOLS | VOICES | MONK, GROAN, LOW CHANT, CREAKY / YELPING, SLOW YELL, WAILER, SCREECH UP / VOCAL CHOP, VOX GLITCH, ROBO MONK, SPOKEN / CHOIR, OPEN AAH, HUMMING, WHISPERS |
+| TOOLS | WORLD | HELL HORN, DONK, TANPURA, BIG SKIN / PAN PIPE, WOOD FLUTE, SAND REED, BLACK PIPE / WOOD BAR, WOOD PIPE, ODD MALLET, GLASS BELL / MAGIC BEAM, SING BOWL, STRING SEA, NIGHT BUGS |
 
-104 lesson sounds in 13 families follow at number 91 (`src/dsp/lesson_sounds.h`), so no number before
-them moves. Each is a known way to make a sound, rebuilt on this engine: a ringing band-pass in
-drive, clicks from a wave too slow to be a tone, metal that lasts one instant, a burst of hiss in a
-tuned comb.
+**Four shapes (ADR-199).** The lit pad pressed again gives the same sound in its next shape: PLAIN (green), BRIGHT (red),
+SOFT (green, blinking), WILD (red, blinking), then PLAIN again. A shape is another place of the sound's own eight knobs, at
+the same loudness, so every knob goes on from it. SHIFT + PLAY takes it back. A saved performance keeps it.
 
-| Family | Sounds |
-|---|---|
-| RAVE | RAVE BITE, RAVE DICE, HAND SWEPT, TWIN PEAKS, VOWEL STEP, LOOSE BEND, SNAKE |
-| SHOTS | SCREECH, SCREECH UP, SLOW YELL, WOMP, FRAME DICE, NOISE PING, BLEEPS |
-| SQUISH | WET SNAP, OFF KEY, TWO DROPS, FROG STEP, CROAKER, CLICK RUN |
-| ZAPS | LASER FALL, OVERLOAD, CLANG, MEGAPHONE, WAILER, PICKUP, POWER UP, SHRIEK |
-| BUILDS | LASER RISE, SURF, LOW SWEEP, SPIN UP, BACKWARDS, FOIL |
-| FMWORK | FM DICE, ROBOTIC, FM CHOP, GATE GROWL, HIGH WIRE, GNARL, CHEWY, FM GRID |
-| MALLETS | GLASS BELL, SOFT BELL, DONK, ODD MALLET, WOOD BAR, TIN TINE, GLASS DICE, MAGIC BEAM, WOOD PIPE, PLECTRUM |
-| BREATH | SLOW BOW, HELL HORN, PAN PIPE, WOOD FLUTE, BLACK PIPE, SAND REED, DRONE TUBE, CREAKY, DREAD |
-| VOICES | MONK, YELPING, ROBO MONK, SPOKEN |
-| LOWS | SAW ROLL, PHASE ROLL, FIRST STEP, SLOW PUMP, WHOMPER, SQUARE HOP, REESE DIVE, GROWLER, CLIMBER, WARP TABLE, LOW PULSE, DUB SLIDE |
-| SAWS | GOA SWEEP, SUPER STAB, LOOSE ARP, SAW GRID, BLOOM STAB, WASH STAB, SINE TUNE, WHEEL SAW, LOOSE WOB, BENT CHORD, BRASS TIDE |
-| DRIFTS | PULSE VEIL, TWINKLE, VOICINGS, PALETTE, UNDERTOW, THROAT PAD, COMB WIND |
-| HITS | SHORT KICK, RING KICK, BALL KICK, BODY SNARE, BENT TABLA, WOOD DRUM, PING TOM, NOISE HAT, DICE HAT |
+**The same knob does the same job.** On every sound the lower four knobs are brightness, resonance or envelope, drive, and
+space; the upper four are the two that change the tone, then how a note begins or slides, then how it falls. A dial that a
+sound does not answer to is replaced by one it does.
+
+**The good range (ADR-200).** Each knob's range where the sound stays audible, unbroken and moving was measured
+(`tools/sweet-spots`). It fills the middle 70 % of the knob, and the ends still reach the whole dial. The page shows it as a
+green arc. Dials in steps (ENGINE, SPEED, DLY TIME, INTERVAL, GLIDE) keep an even way.
+
+The sounds after the first 64 are 27 from the patch catalog (`src/dsp/catalog_sounds.h`) and 165 lesson sounds
+(`src/dsp/lesson_sounds.h`): known ways to make a sound, rebuilt on this engine. Each keeps its number inside the code, and a
+saved performance finds its sound by name.
 
 They are written as text in `tools/lesson-sounds/sounds.txt`: `family`, then for each sound its
 `job`, the phrase it `plays`, its `keys`, the eight dials of its `bank`, what must be heard (`want`,

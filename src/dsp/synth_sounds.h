@@ -26,6 +26,8 @@ inline constexpr int kCatalogSoundCount = (int)(sizeof kCatalogSounds / sizeof *
 inline constexpr int kLessonSoundCount = (int)(sizeof kLessonSounds / sizeof *kLessonSounds);
 inline constexpr auto kAllSounds = joinedSounds(kShelfSounds, kCatalogSounds, kLessonSounds);
 
+static_assert(kAllSounds.size() == (size_t)kSoundPlaces, "every sound has a place: run tools/sweet-spots/places.py --write");
+
 inline const Sound* sounds(int& count) {
     count = (int)kAllSounds.size();
     return kAllSounds.data();

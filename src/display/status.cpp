@@ -24,7 +24,7 @@ void setAlert(DisplayStatus& s, AlertLevel level, const char* text) {
 }
 }
 
-constexpr size_t kDisplayStatusBytesCompared = 352;
+constexpr size_t kDisplayStatusBytesCompared = 360;
 static_assert(sizeof(DisplayStatus) == kDisplayStatusBytesCompared,
               "a DisplayStatus field was added or changed: compare it in operator== and reduce it in onScreen()");
 
@@ -37,7 +37,7 @@ bool operator==(const DisplayStatus& a, const DisplayStatus& b) {
         if (!(a.loopers[i] == b.loopers[i])) return false;
     return a.transport == b.transport && a.recLooper == b.recLooper && a.recSeconds == b.recSeconds &&
            a.loopsWithContent == b.loopsWithContent && a.bpm == b.bpm && a.beat == b.beat && a.phraseBeats == b.phraseBeats &&
-           a.phrase01 == b.phrase01 && a.fxBank == b.fxBank && a.granulator == b.granulator && a.synth == b.synth && a.keyHarmony == b.keyHarmony &&
+           a.phrase01 == b.phrase01 && a.fxBank == b.fxBank && a.granulator == b.granulator && a.synth == b.synth && a.keyHarmony == b.keyHarmony && a.barsToTheDrop == b.barsToTheDrop &&
            a.shift == b.shift && a.muted == b.muted && a.usbRec == b.usbRec && a.quantAll == b.quantAll &&
            a.inputRec[0] == b.inputRec[0] && a.inputRec[1] == b.inputRec[1] && a.linkPeers == b.linkPeers &&
            a.inLevel == b.inLevel && a.outLevel == b.outLevel && a.cpuPct == b.cpuPct && a.xruns == b.xruns &&
@@ -56,7 +56,11 @@ const char* fxBankName(int bank) {
 const char* transportWord(const DisplayStatus& s, char* buf, int len) {
     switch (s.transport) {
         case Transport::Recording: snprintf(buf, (size_t)len, "REC%d", s.recLooper + 1); break;
-        case Transport::Playing: snprintf(buf, (size_t)len, "PLAY"); break;
+        case Transport::Playing:
+            if (s.barsToTheDrop > 9) snprintf(buf, (size_t)len, "DROP");
+            else if (s.barsToTheDrop > 0) snprintf(buf, (size_t)len, "DROP%d", s.barsToTheDrop);
+            else snprintf(buf, (size_t)len, "PLAY");
+            break;
         case Transport::Stopped: snprintf(buf, (size_t)len, "STOP"); break;
         default: snprintf(buf, (size_t)len, "EMPTY"); break;
     }
@@ -123,6 +127,7 @@ DisplayStatus StatusTracker::update(const AudioThread::Telemetry& t, int sampleR
     s.granulator = t.granulatorOn;
     s.synth = t.synthEngaged;
     s.keyHarmony = (int)t.keyHarmony;
+    s.barsToTheDrop = (int)t.barsToTheDrop;
     s.shift = t.monitorMode;
     s.muted = t.sustainGate < 0.5f;
     s.usbRec = t.usbRecording;

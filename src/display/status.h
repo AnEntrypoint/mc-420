@@ -32,6 +32,7 @@ struct DisplayStatus {
     bool granulator = false;
     bool synth = false;
     int keyHarmony = 0;
+    int barsToTheDrop = 0;
     bool shift = false;
     bool muted = false;
     bool usbRec = false;

@@ -1,12 +1,13 @@
 import { onBinary, emit, wire, kept } from './wire.js';
 import { clock } from './clock.js';
 
-const SIZE = 910;
+const SIZE = 922;
 const bytes = new Uint8Array(SIZE), view = new DataView(bytes.buffer);
 export const FLAG = { linkSynced: 0, usbRecording: 1, granulator: 2, synthReady: 3, synthEngaged: 4, shift: 5, latch: 6, glitch: 7, input1: 8, input2: 9, quantAll: 10, undo: 11, pattern: 12, patternStopped: 13, keysMulti: 14, timeline: 15, phrase: 16, poolLocked: 17, tooLoud: 18 };
 
 const u8 = (at) => bytes[at], u16 = (at) => view.getUint16(at, true), u32 = (at) => view.getUint32(at, true), f64 = (at) => view.getFloat64(at, true), f32 = (at) => view.getFloat32(at, true);
 const words = (from, to) => new TextDecoder().decode(bytes.subarray(from, to)).split('\0')[0];
+const COMING = { gathers: 1, bar: 2, drop: 4, lengths: 8 };
 export const frame = {
   arrived: false,
   flag: (name) => (u32(56) >>> FLAG[name] & 1) === 1,
@@ -29,7 +30,9 @@ export const frame = {
   padDown: (note) => (u8(482 + (note >> 3)) >> (note & 7) & 1) === 1, keyDown: (note) => (u8(498 + (note >> 3)) >> (note & 7) & 1) === 1,
   held: () => u8(514), heldDials: () => u8(515), heldDial: (i) => (u8(515) >> i & 1) === 1, dialRest: (i) => u16(516 + i * 2) / 65535,
   turnedDial: () => u8(532), handTurns: () => u8(533), holdStays: () => u8(534) === 1, isTarget: (i) => (u32(536) >>> i & 1) === 1,
-  shelfFamily: () => (u8(535) === 0xFF ? -1 : u8(535)), isOnTheShelf: (place) => (u16(796) >> place & 1) === 1, chosenSound: () => u8(798), chosenKit: () => u8(799),
+  shelfFamily: () => (u8(535) === 0xFF ? -1 : u8(535)), isOnTheShelf: (place) => (u16(796) >> place & 1) === 1, chosenSound: () => u8(798), chosenKit: () => u8(799), chosenPlace: () => (u16(910) === 0xFFFF ? -1 : u16(910)), soundShape: () => u8(912),
+  buildBars: () => u8(913) / 8, turnsSoon: (i) => (u32(914) >>> i & 1) === 1, loopsToTurn: () => u32(914), arrangementToCome: () => (u8(918) === 0xFF ? -1 : u8(918)), coming: (what) => (u8(919) & COMING[what]) > 0,
+  sweetFrom: (i) => (u8(920) >> i & 1) === 1, sweetTo: (i) => (u8(921) >> i & 1) === 1,
   synthSound: () => words(800, 811), synthFamily: () => words(811, 822), synthDial: (i) => words(822 + i * 11, 833 + i * 11),
   heldLoop: () => { const loops = u32(536) & 0xFFFFF; return loops ? 31 - Math.clz32(loops & -loops) : -1; }, movePoint: (dialIndex, point) => u8(540 + dialIndex * 32 + point) / 255,
   dialsRepeating: () => u8(101),

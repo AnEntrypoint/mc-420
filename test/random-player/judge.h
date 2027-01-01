@@ -230,7 +230,8 @@ private:
                 say(Rule::GridIsTheEngine, pad + (held ? " sounds in the engine and is empty on the grid" : " is empty in the engine and there on the grid"));
             if (held && !runs(state) && !m.grid->looperRecording(lp) && m.grid->looperPlaying(lp) != (*m.zone(lp, "play") > 0.5f)) say(Rule::GridIsTheEngine, pad + " plays on one side only");
             const int shown = m.light[(size_t)kApcLooperNote(lp)];
-            const int wanted = m.grid->looperFinishing(lp) ? shown : m.grid->looperRecording(lp) ? kLedRedBlink : !held ? kLedOff : *m.zone(lp, "play") > 0.5f ? kLedGreen : kLedYellowBlink;
+            const bool turns = held && m.grid->landingIsChosen() && m.grid->looperPlaysAfterTheLanding(lp) != m.grid->looperPlaying(lp);
+            const int wanted = m.grid->looperFinishing(lp) ? shown : m.grid->looperRecording(lp) ? kLedRedBlink : !held ? kLedOff : turns ? (m.grid->looperPlaying(lp) ? kLedYellow : kLedGreenBlink) : *m.zone(lp, "play") > 0.5f ? kLedGreen : kLedYellowBlink;
             int64_t& since = m_loops[(size_t)lp].lightWrongSince;
             if (shown == wanted) since = 0;
             else if (!since) since = m.micros();

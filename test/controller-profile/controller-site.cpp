@@ -197,7 +197,15 @@ std::string holdsJson() {
 std::string panelsJson(const std::vector<Device>& devices) {
     std::ostringstream o;
     o << "{\"shelf\":{\"firstSound\":" << kFirstSoundNumber << ",\"firstKit\":" << kFirstKitNumber << ",\"soundHold\":" << (int)Hold::Live << ",\"kitHold\":" << (int)Hold::Drum << ",\"families\":[";
-    for (int f = 0; f < kShelfFamilies; f++) o << (f ? "," : "") << "{\"name\":\"" << kShelfFamilyNames[f] << "\",\"note\":" << kApcBeatPadNotes[kShelfFamilies - 1 - f] << "}";
+    for (int f = 0; f < kShelfFamilies; f++) o << (f ? "," : "") << "{\"name\":\"" << kSoundFamilyNames[f] << "\",\"note\":" << kApcBeatPadNotes[kShelfFamilies - 1 - f] << "}";
+    o << "],\"shelves\":[";
+    for (int s = 0; s < kSoundShelves; s++) {
+        o << (s ? "," : "") << "{\"name\":\"" << kSoundShelfNames[s] << "\",\"note\":" << kApcLooperNote(s) << ",\"families\":[";
+        for (int f = 0; f < kShelfFamilies; f++) o << (f ? "," : "") << "\"" << kSoundFamilyNames[s * kShelfFamilies + f] << "\"";
+        o << "]}";
+    }
+    o << "],\"shapes\":[";
+    for (int s = 0; s < kSoundShapes; s++) o << (s ? "," : "") << "\"" << kSoundShapeNames[s] << "\"";
     o << "]},\"holds\":[" << holdsJson() << "\n],\"panels\":[";
     for (size_t n = 0; n < devices.size(); n++) {
         const Device& d = devices[n];

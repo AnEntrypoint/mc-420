@@ -25,10 +25,14 @@ struct StoredLane {
 struct StoredMoves {
     std::vector<StoredLane> lanes;
     std::string synthSound;
+    std::string synthShape;
+    bool synthKnobsAreSweet = false;
     std::vector<std::pair<std::string, float>> synthDials;
     bool empty() const { return lanes.empty(); }
-    bool operator==(const StoredMoves& o) const { return lanes == o.lanes && synthSound == o.synthSound && synthDials == o.synthDials; }
+    bool operator==(const StoredMoves& o) const { return lanes == o.lanes && synthSound == o.synthSound && synthShape == o.synthShape && synthKnobsAreSweet == o.synthKnobsAreSweet && synthDials == o.synthDials; }
 };
+
+inline constexpr const char* kSweetKnobs = "sweet";
 
 inline std::string laneNumber(float v) {
     char text[24];
@@ -53,7 +57,7 @@ inline std::string movesJson(const StoredMoves& moves) {
     }
     out += std::string(lanes.empty() ? "" : "\n  ") + "]";
     if (!moves.synthDials.empty()) {
-        out += ",\n  \"synth\": {\"sound\": \"" + moves.synthSound + "\", \"dials\": {";
+        out += ",\n  \"synth\": {\"sound\": \"" + moves.synthSound + "\", \"shape\": \"" + moves.synthShape + "\", \"knobs\": \"" + (moves.synthKnobsAreSweet ? kSweetKnobs : "") + "\", \"dials\": {";
         for (size_t k = 0; k < moves.synthDials.size(); k++) out += std::string(k ? ", " : "") + "\"" + moves.synthDials[k].first + "\": " + laneNumber(moves.synthDials[k].second);
         out += "}}";
     }
@@ -81,6 +85,8 @@ inline bool movesFrom(const std::string& text, int loopers, StoredMoves& out) {
         out.lanes.push_back(std::move(lane));
     }
     out.synthSound = file["synth"]["sound"].str;
+    out.synthShape = file["synth"]["shape"].str;
+    out.synthKnobsAreSweet = file["synth"]["knobs"].str == kSweetKnobs;
     for (const auto& [dial, place] : file["synth"]["dials"].fields) out.synthDials.emplace_back(dial, share(place));
     return true;
 }

@@ -14,12 +14,20 @@ import { el, setFlag, setText } from './dom.js';
 
 const VIEWS = { play: ['Play', playView], status: ['Status', statusView], library: ['Library', libraryView], mapping: ['Mapping', mappingView], access: ['Access', accessView], setup: ['Setup', setupView] };
 
+function comingWord() {
+  const bars = frame.buildBars();
+  if (frame.coming('gathers') && frame.loopsToTurn()) return 'Let go: ' + (bars > 0 ? 'at the drop' : 'next bar');
+  if (bars > 0) return 'Drop in ' + Math.ceil(bars);
+  if (frame.coming('bar')) return 'Next bar';
+  return frame.coming('lengths') ? '4, 8 or 16 bars' : '';
+}
+
 function app() {
-  const strip = beatRow(), tempo = el('span.bar-tempo', {}, '–'), notice = el('div.notice', { role: 'status', hidden: true });
+  const strip = beatRow(), tempo = el('span.bar-tempo', {}, '–'), coming = el('span.bar-coming', { role: 'status', hidden: true }), notice = el('div.notice', { role: 'status', hidden: true });
   const pairButton = el('button.main.bar-pair', { hidden: true, onclick: pairSheet }, 'Pair');
   const links = Object.entries(VIEWS).map(([id, [label]]) => el('a', { href: '#' + id }, label));
   const stage = el('main');
-  document.body.replaceChildren(el('header.bar', {}, strip.node, tempo, pairButton), stage, el('nav', { ariaLabel: 'Pages' }, links), notice, el('div', { id: 'toast', role: 'status', hidden: true }));
+  document.body.replaceChildren(el('header.bar', {}, strip.node, coming, tempo, pairButton), stage, el('nav', { ariaLabel: 'Pages' }, links), notice, el('div', { id: 'toast', role: 'status', hidden: true }));
   let live = null;
 
   const say = () => {
@@ -42,6 +50,7 @@ function app() {
   on('frame', () => setText(tempo, frame.flag('timeline') ? frame.bpm().toFixed(1) : '–'));
   on('frame', () => { if (!notice.hidden) say(); });
   on('frame', () => setFlag(document.body, 'loud', frame.flag('tooLoud')));
+  on('frame', () => { const word = comingWord(); coming.hidden = !word; setText(coming, word); setFlag(coming, 'near', frame.buildBars() > 0 && frame.buildBars() <= 1); });
   eachDraw(strip.draw);
   document.addEventListener('needpair', pairSheet);
   document.addEventListener('visibilitychange', wakeConnection);

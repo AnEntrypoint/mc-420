@@ -182,25 +182,40 @@ void aCatalogSoundTurnsItsOwnBankAndKeepsItsMoveName() {
     Player d;
     d.record(0, 2000);
     d.engageSynth();
-    d.grid->stepSynthSound(64);
-    check(d.synth.soundName() == std::string("MODAL PLK") && d.grid->synthKnobName(0, 0) == std::string("CUTOFF") && d.grid->synthKnobName(0, 7) == std::string("SPACE"),
+    d.grid->stepSynthSound(kPlaceOfSound[synthpatch::kCanonicalSoundCount]);
+    check(d.synth.soundName() == std::string("MODAL PLK") && d.grid->synthKnobName(0, 4) == std::string("CUTOFF") && d.grid->synthKnobName(0, 7) == std::string("SPACE"),
           "the first catalog sound brings its own bank of dial names");
-    d.synth.setDial(0, 0, kOpenCutoff);
+    d.synth.setDial(0, 4, kOpenCutoff);
     d.untilPlace(0, 0.3);
-    d.sweep(0, 100, 40, 200);
+    d.sweep(4, 100, 40, 200);
     d.wait(2500);
-    const auto read = [&] { return d.pass(0, [&] { return d.synth.dial(0, 0); }); };
+    const auto read = [&] { return d.pass(0, [&] { return d.synth.dial(0, 4); }); };
     const auto first = read(), second = read();
-    check(span(first) > 0.3f && apart(first, second) < 0.05f && d.grid->dialsWithAMove() == 1u, "a catalog patch's banked knob repeats over the loop");
+    check(span(first) > 0.3f && apart(first, second) < 0.05f && d.grid->dialsWithAMove() == 1u << 4, "a catalog patch's banked knob repeats over the loop");
     const StoredMoves saved = d.grid->storedMoves();
     const bool named = std::any_of(saved.lanes.begin(), saved.lanes.end(), [](const StoredLane& lane) { return lane.name == "SYNTH CUTOFF"; });
     check(saved.synthSound == "MODAL PLK" && named, "a banked move is saved under its sound and its layer-qualified dial name");
     d.down(kApcQuantModePadNote);
-    d.sweep(0, 41, 45, 60);
+    d.sweep(4, 41, 45, 60);
     d.up(kApcQuantModePadNote);
     check(span(read()) == 0.0f, "with QUANT held a banked knob is set flat");
     d.undo();
     check(apart(read(), first) < 0.05f, "undo brings a catalog move back");
+}
+
+void aShapeIsKeptWithItsMoves() {
+    Player d;
+    d.record(0, 2000);
+    d.engageSynth();
+    d.synth.recallSound(70, 2);
+    d.sweep(4, 100, 40, 200);
+    d.wait(2500);
+    StoredMoves saved = d.grid->storedMoves(), read;
+    check(saved.synthShape == "SOFT" && movesFrom(movesJson(saved), kLooperCount, read) && read.synthShape == saved.synthShape && read.synthKnobsAreSweet && read.lanes == saved.lanes, "a performance keeps the shape of its synth sound");
+    StoredMoves old = saved;
+    old.synthShape.clear();
+    old.synthKnobsAreSweet = false;
+    check(movesFrom(movesJson(old), kLooperCount, read = {}) && read.synthShape.empty() && !read.synthKnobsAreSweet && read.synthSound == saved.synthSound, "one from before the shapes reads as it always did");
 }
 
 void aSynthMoveGoesWithItsLoop() {
@@ -418,6 +433,7 @@ int main() {
     theFaderForAllLoopsLeavesTheMoveItsShape();
     theSynthsDialsRepeatAndTheGlobalOnesDoNot();
     aCatalogSoundTurnsItsOwnBankAndKeepsItsMoveName();
+    aShapeIsKeptWithItsMoves();
     aSynthMoveGoesWithItsLoop();
     aSavedPerformanceSoundsTheSame();
     aNewLoopIsAsAfterPowerOn();

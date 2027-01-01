@@ -378,18 +378,29 @@ private:
         f.chosenSound = (uint8_t)(shelf >> 8);
         f.chosenKit = (uint8_t)(shelf >> 16);
         f.shelfPlaces = (uint16_t)(shelf >> 32);
+        const uint32_t soundPlace = s.soundPlace();
+        f.chosenPlace = (uint16_t)soundPlace;
+        f.soundShape = (uint8_t)(soundPlace >> 16);
+        const uint64_t coming = s.coming();
+        f.loopsToTurn = (uint32_t)coming;
+        f.arrangementToCome = (uint8_t)(coming >> 32);
+        f.coming = (uint8_t)(coming >> 40);
+        f.buildBarsX8 = (uint8_t)(coming >> 48);
         const int synthSound = s.synthSound();
         int count = 0;
         const synthpatch::Sound* const all = synthpatch::sounds(count);
         const bool hasSynth = synthSound >= 0 && synthSound < count;
         if (hasSynth) {
             snprintf(f.synthSound, sizeof f.synthSound, "%s", all[synthSound].name);
-            snprintf(f.synthFamily, sizeof f.synthFamily, "%s", all[synthSound].family);
+            snprintf(f.synthFamily, sizeof f.synthFamily, "%s", kSoundFamilyNames[kPlaceOfSound[(size_t)synthSound] / kSoundPlacesInAFamily]);
         }
         const int layer = f.dialPage == (uint8_t)PortalDialPage::SynthShift ? 1 : 0;
         for (int i = 0; i < kPortalDials; i++) {
             const int dial = hasSynth ? synthpatch::knobDialAt(layer, synthSound, i) : synthpatch::kDialOfLayer[layer][i];
             snprintf(f.synthDial[i], sizeof f.synthDial[i], "%s", synthpatch::Patch::dialName(dial));
+            const SweetTravel travel = synthpatch::travelAt(layer, hasSynth ? synthSound : -1, i);
+            if (travel.from > 0.0f) f.sweetFrom |= (uint8_t)(1u << i);
+            if (travel.to < 1.0f) f.sweetTo |= (uint8_t)(1u << i);
         }
         for (int i = 0; i < kPortalDials; i++) {
             f.dialRest[i] = s.rest(i);

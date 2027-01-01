@@ -2511,12 +2511,12 @@ void theSynthOpensFromTheMap() {
         d.arrives(kControlChange, kRawSynthChannel, kSynthFamilyCc, kDialTurnCentre + 1);
         check(sound != d.grid->synthSoundName(), "the family steps");
         for (int k = 0; k < 3; k++) d.arrives(kControlChange, kRawSynthChannel, kSynthFamilyCc, kDialTurnCentre + 1);
-        const int modal = d.grid->synthSoundIndex();
-        check(std::string(d.grid->synthFamilyName()) == "MODAL" && modal >= synthpatch::kCanonicalSoundCount && std::string(d.grid->synthSoundName()) == "MODAL PLK"
-              && std::string(d.grid->synthKnobName(0, 0)) == "CUTOFF",
-              "family stepping reaches the catalog patches and their own bank");
+        const int first = d.grid->synthSoundIndex();
+        check(std::string(d.grid->synthFamilyName()) == kSoundFamilyNames[kFamiliesOnAShelf] && first == kSoundAtPlace[kNumberedSounds] && first >= synthpatch::kCanonicalSoundCount
+              && d.grid->synthKnobDial(0, 0) == synthpatch::bankDialAt(first, 0),
+             "family stepping goes on to the second shelf and its sounds' own banks");
         d.arrives(kControlChange, kRawSynthChannel, kSynthSoundCc, kDialTurnCentre + 1);
-        check(d.grid->synthSoundIndex() != modal && std::string(d.grid->synthSoundName()) == "COMB PLUCK", "sound stepping turns inside a catalog family");
+        check(d.grid->synthSoundIndex() == kSoundAtPlace[kNumberedSounds + 1], "sound stepping follows the places of the pads");
         d.grid->firstMovesAreOnlyPlaces(2);
         d.grid->fadersAreOf(2);
         const float level = synth.patchDial(synthpatch::Level);

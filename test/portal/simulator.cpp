@@ -73,6 +73,10 @@ double beatAt(double us) { return us * kBpm / 60e6; }
 const bool g_hasShelf = getenv("SIM_SHELF") != nullptr;
 int g_shelfFamily = 0;
 aloop::ShelfPlace g_sound, g_kit;
+const uint8_t g_shape = (uint8_t)atoi(getenv("SIM_SHAPE") ? getenv("SIM_SHAPE") : "0");
+const uint32_t g_turns = (uint32_t)atoi(getenv("SIM_TURNS") ? getenv("SIM_TURNS") : "0");
+const uint8_t g_coming = (uint8_t)atoi(getenv("SIM_COMING") ? getenv("SIM_COMING") : "0");
+const uint8_t g_buildBarsX8 = (uint8_t)atoi(getenv("SIM_BUILD") ? getenv("SIM_BUILD") : "0");
 int looperOfPad(int note) { return note < 40 && note % 8 >= 2 && note % 8 <= 5 ? note / 8 * 4 + note % 8 - 2 : -1; }
 }
 
@@ -160,7 +164,8 @@ bool shelfTakes(int note) {
     const int lp = looperOfPad(note), family = note % 8 == 7 && note > 8 && note < 40 ? 4 - note / 8 : -1;
     if (!shelfIsInHand() || (lp < 0 && family < 0)) return false;
     const bool isSound = g_held == (int)aloop::Hold::Live;
-    if (family >= 0) g_shelfFamily = family;
+    if (family >= 0) g_shelfFamily = isSound ? g_shelfFamily / 4 * 4 + family : family;
+    else if (isSound && lp < 4) g_shelfFamily = lp * 4;
     else if (lp >= (isSound ? 4 : 16)) (isSound ? g_sound : g_kit) = { g_shelfFamily, (4 - lp / 4) * 4 + lp % 4 };
     return true;
 }
@@ -279,6 +284,9 @@ void surfaceThread() {
         s.publishHold(g_held < 0 ? kPortalNoHold : (uint8_t)g_held, there);
         auto numberOr = [](int number) { return number < 0 ? kPortalNoShelf : (uint8_t)number; };
         s.publishShelf(shelfIsInHand() ? (uint8_t)g_shelfFamily : kPortalNoShelf, !shelfIsInHand() ? 0 : g_held == (int)Hold::Live ? (uint16_t)(g_shelfFamily ? 0x0337 : 0xFFFF) : 0x000F, numberOr(soundNumberOf(g_sound)), numberOr(kitNumberOf(g_kit)));
+        const int place = aloop::soundPlaceOf(g_sound);
+        s.publishSoundPlace(place < 0 ? kPortalNoPlace : (uint16_t)place, g_shape);
+        s.publishComing(g_turns, kPortalNoArrangement, g_coming, g_buildBarsX8);
         s.publishSurface(surface, surfacePage);
         s.publishMoves(1u << 5);
         s.publishTargets(heldLoop && g_held >= 0 ? 1u << atoi(heldLoop) : 0u, false);

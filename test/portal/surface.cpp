@@ -23,7 +23,7 @@ struct Place { const char* name; size_t at, size, writtenAt, writtenSize; };
 #define IN_FRAME(field, at, size) Place{ #field, offsetof(PortalFrame, field), sizeof(PortalFrame::field), at, size }
 #define IN_LOOPER(field, at, size) Place{ "looper." #field, offsetof(PortalLooper, field), sizeof(PortalLooper::field), at, size }
 constexpr int kWrittenForVersion = 5;
-constexpr size_t kWrittenFrameSize = 910;
+constexpr size_t kWrittenFrameSize = 922;
 constexpr Place kPlaces[] = {
     IN_FRAME(magic, 0, 4),
     IN_FRAME(version, 4, 2),
@@ -91,6 +91,14 @@ constexpr Place kPlaces[] = {
     IN_FRAME(synthSound, 800, 11),
     IN_FRAME(synthFamily, 811, 11),
     IN_FRAME(synthDial, 822, 88),
+    IN_FRAME(chosenPlace, 910, 2),
+    IN_FRAME(soundShape, 912, 1),
+    IN_FRAME(buildBarsX8, 913, 1),
+    IN_FRAME(loopsToTurn, 914, 4),
+    IN_FRAME(arrangementToCome, 918, 1),
+    IN_FRAME(coming, 919, 1),
+    IN_FRAME(sweetFrom, 920, 1),
+    IN_FRAME(sweetTo, 921, 1),
     IN_LOOPER(level, 0, 1),
     IN_LOOPER(volume, 1, 1),
     IN_LOOPER(state, 2, 1),
